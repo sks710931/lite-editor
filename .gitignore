@@ -1,0 +1,10 @@
+# Rust build artifacts
+/target/
+
+# Local agent handoff note (contains machine-specific paths)
+/pickup.md
+
+# Temporary screenshots / scratch outputs
+*.png
+*.log
+*.lite-tmp
