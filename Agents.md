@@ -145,3 +145,25 @@ top-level modules under `src/` (e.g., `src/syntax/`, `src/lsp/`, `src/git/`, `sr
 - After any feature or structural change that touches rendering, buffering, or dependencies,
   re-run `scripts/bench.ps1` (and `scripts/menu_test.ps1` for UI changes) and update
   `docs/memory-metrics.md` if numbers move.
+
+---
+
+## 5. Requirements & GitHub Issue Tracking
+
+[Requirements.md](Requirements.md) and the GitHub issue tracker
+(`sks710931/lite-editor`) must always stay in sync.
+
+- **Every incomplete item (`⬜` or `🟡`) in `Requirements.md` must have a linked GitHub issue**
+  in its `Issue` column (`[#N](https://github.com/sks710931/lite-editor/issues/N)`).
+- **Adding or splitting a requirement:** When adding a new requirement or breaking an existing
+  one into sub-items in `Requirements.md`, create or update the matching GitHub issue(s) with
+  priority label (`P0-mvp`, `P1`, `P2`), area label (`area:*`), milestone, and R1 memory
+  guardrails, then add the issue link to `Requirements.md`.
+- **Completing or progressing a requirement:** When implementing work for a requirement:
+  1. Update its `Status` in `Requirements.md` (`⬜` → `🟡` or `✅`) and R1.1 measurements if
+     relevant.
+  2. Update the mapped GitHub issue: check off completed acceptance criteria / post a concise
+     progress comment (including memory delta from `scripts/bench.ps1`), or close the issue once
+     the requirement is `✅` (using `Closes #N` in commits/PRs when committing, or `gh issue close`).
+- **Keep links accurate:** Never leave stale, closed, or unmapped issue links in
+  `Requirements.md`.
