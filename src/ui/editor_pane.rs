@@ -1,27 +1,78 @@
-//! Active document path header and monospace text editor pane.
+//! Active document path header, shared inline bar slot (Find/Replace or Go to Line),
+//! and monospace text editor pane with viewport-only search highlighting.
 
 use iced::keyboard::{self, key};
-use iced::widget::{column, container, text, text_editor};
+use iced::widget::{button, column, container, row, text, text_editor, text_input};
 use iced::{Element, Fill, Font};
 
+use super::find_bar;
+use super::search_highlighter::SearchHighlighter;
+use crate::app::goto::{EDITOR_INPUT_ID, GOTO_INPUT_ID};
 use crate::app::{Editor, Message};
 use crate::core::commands::Command;
+use crate::core::goto;
 
 pub fn view(editor: &Editor) -> Element<'_, Message> {
     let path_label = match &editor.doc.path {
         Some(p) => p.display().to_string(),
         None => "Untitled".into(),
     };
+    let mut pane = column![text(path_label).size(12)].spacing(4);
+
+    if editor.find.open {
+        pane = pane.push(find_bar::view(editor));
+    } else if editor.goto.open {
+        pane = pane.push(goto_bar(editor));
+    }
+
+    let hl_settings =
+        (editor.find.open && editor.find.error.is_none() && !editor.find.opts.query.is_empty())
+            .then(|| editor.find.opts.clone());
+
     let widget = text_editor(&editor.content)
+        .id(EDITOR_INPUT_ID)
         .placeholder("Ctrl+O open file \u{00B7} Ctrl+Shift+O open folder \u{00B7} Ctrl+N new file")
+        .highlight_with::<SearchHighlighter>(hl_settings, SearchHighlighter::to_format)
         .on_action(Message::Edit)
         .key_binding(key_binding)
         .font(Font::MONOSPACE)
         .height(Fill);
 
-    container(column![text(path_label).size(12), widget].spacing(4))
-        .padding(4)
+    container(pane.push(widget)).padding(4).width(Fill).into()
+}
+
+fn goto_bar(editor: &Editor) -> Element<'_, Message> {
+    let placeholder = goto::placeholder(editor.content.line_count());
+    let input = text_input(&placeholder, &editor.goto.input)
+        .id(GOTO_INPUT_ID)
+        .on_input(Message::GotoChanged)
+        .on_submit(Message::GotoSubmit)
+        .size(13)
+        .width(240);
+
+    let mut bar = row![
+        text("Go to:").size(12),
+        input,
+        button(text("Go").size(12))
+            .padding([3, 10])
+            .style(button::primary)
+            .on_press(Message::GotoSubmit),
+        button(text("\u{00D7}").size(12))
+            .padding([3, 8])
+            .style(button::text)
+            .on_press(Message::GotoClose),
+    ]
+    .spacing(6)
+    .align_y(iced::Center);
+
+    if let Some(err) = editor.goto.error {
+        bar = bar.push(text(err).size(12).style(text::danger));
+    }
+
+    container(bar)
+        .padding([4, 8])
         .width(Fill)
+        .style(container::bordered_box)
         .into()
 }
 

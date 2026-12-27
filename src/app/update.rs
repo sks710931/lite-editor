@@ -185,6 +185,33 @@ impl Editor {
                 }
                 Task::none()
             }
+            Message::GotoChanged(value) => {
+                self.goto.input = value;
+                self.goto.error = None;
+                Task::none()
+            }
+            Message::GotoSubmit => self.submit_goto(),
+            Message::GotoClose => self.close_goto(),
+            Message::EscapePressed => {
+                if self.find.open {
+                    self.close_find()
+                } else if self.goto.open {
+                    self.close_goto()
+                } else {
+                    Task::none()
+                }
+            }
+            other @ (Message::FindQueryChanged(_)
+            | Message::FindReplaceChanged(_)
+            | Message::FindSubmit
+            | Message::FindNext
+            | Message::FindPrev
+            | Message::FindToggleCase
+            | Message::FindToggleWholeWord
+            | Message::FindToggleRegex
+            | Message::FindClose
+            | Message::ReplaceCurrent
+            | Message::ReplaceAll) => self.handle_find_message(other),
             Message::SwitchRenderer => self.guard(Pending::SwitchRenderer),
         }
     }

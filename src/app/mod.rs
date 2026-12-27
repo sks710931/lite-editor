@@ -1,14 +1,18 @@
 //! Application state machine, subscriptions, and iced bootstrap.
 
 mod actions;
+pub(crate) mod find;
+pub(crate) mod goto;
 mod update;
 
 use std::path::{Path, PathBuf};
 
 use iced::widget::text_editor::{self, Action};
-use iced::{Element, Size, Subscription, Task, Theme, keyboard, window};
+use iced::{Element, Size, Subscription, Task, Theme, event, keyboard, window};
 use rfd::{AsyncFileDialog, AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
 
+use self::find::FindState;
+use self::goto::GotoState;
 use crate::config::{Renderer, Settings};
 use crate::core::commands::{self, Command};
 use crate::core::encoding::{Encoding, LineEnding};
@@ -67,6 +71,8 @@ pub struct Editor {
     pub(crate) status: Option<String>,
     pub(super) dialog_open: bool,
     pub(super) pending: Option<Pending>,
+    pub(crate) goto: GotoState,
+    pub(crate) find: FindState,
     /// Explorer scroll offset and viewport height, for rendering only visible rows.
     pub(crate) tree_scroll: f32,
     pub(crate) tree_view_h: f32,
@@ -92,6 +98,21 @@ pub enum Message {
     Saved(Result<(PathBuf, u64), String>, u64, LineEnding),
     ToggleLineEnding,
     ToggleIndentMode,
+    GotoChanged(String),
+    GotoSubmit,
+    GotoClose,
+    EscapePressed,
+    FindQueryChanged(String),
+    FindReplaceChanged(String),
+    FindSubmit,
+    FindNext,
+    FindPrev,
+    FindToggleCase,
+    FindToggleWholeWord,
+    FindToggleRegex,
+    FindClose,
+    ReplaceCurrent,
+    ReplaceAll,
     SwitchRenderer,
 }
 
@@ -112,6 +133,8 @@ impl Editor {
             status: None,
             dialog_open: false,
             pending: None,
+            goto: GotoState::default(),
+            find: FindState::default(),
             tree_scroll: 0.0,
             tree_view_h: 1200.0,
         };
@@ -195,9 +218,29 @@ impl Editor {
     }
 
     fn subscription(&self) -> Subscription<Message> {
+        let special_keys = event::listen_with(|ev, _status, _id| match ev {
+            iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+                match key.as_ref() {
+                    keyboard::Key::Named(keyboard::key::Named::Escape) => {
+                        Some(Message::EscapePressed)
+                    }
+                    keyboard::Key::Named(keyboard::key::Named::F3) => {
+                        Some(Message::Command(if modifiers.shift() {
+                            Command::FindPrev
+                        } else {
+                            Command::FindNext
+                        }))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        });
+
         Subscription::batch([
             menu::events().map(Message::Command),
             window::close_requests().map(|_| Message::CloseRequested),
+            special_keys,
             // Only key presses no widget handled reach here. The editor handles
             // Ctrl+C/X/V/A itself while focused; everything else comes to us.
             keyboard::listen().filter_map(|event| match event {

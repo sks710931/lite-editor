@@ -92,7 +92,7 @@ function Clip { [System.Windows.Forms.Clipboard]::GetText() -replace "`r`n", "`n
 
 Check "menu bar attached" ($bar -ne [IntPtr]::Zero)
 Check "menus File/Edit/About" (($listing -join "|") -match '&File.*&Edit.*&About')
-Check "18 commands in menus" ($ids.Count -eq 18) $ids.Count
+Check "23 commands in menus" ($ids.Count -eq 23) $ids.Count
 Check "Undo grayed at start" (Grayed "Undo")
 Check "title shows file and folder" ((Title) -eq "sample.txt $Dash lite-editor-ui-test $Dash Lite Editor") (Title)
 

@@ -1,6 +1,8 @@
 //! Stateless iced view builders for the editor shell.
 
 mod editor_pane;
+mod find_bar;
+mod search_highlighter;
 mod sidebar;
 mod status_bar;
 

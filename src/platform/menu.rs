@@ -164,11 +164,15 @@ fn accelerator(s: Shortcut) -> Option<Accelerator> {
         mods |= Modifiers::ALT;
     }
     let code = match s.key {
+        Key::F3 => Code::F3,
         Key::F4 => Code::F4,
         Key::Tab => Code::Tab,
         Key::Char(c) => match c {
             'a' => Code::KeyA,
             'c' => Code::KeyC,
+            'f' => Code::KeyF,
+            'g' => Code::KeyG,
+            'h' => Code::KeyH,
             'n' => Code::KeyN,
             'o' => Code::KeyO,
             's' => Code::KeyS,

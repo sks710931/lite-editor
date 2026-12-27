@@ -84,9 +84,9 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 
 | ID | Requirement | Pri | Status | Issue |
 |---|---|---|---|---|
-| F3.1 | Find in file (Ctrl+F): match case, whole word, regex; next/previous; highlight matches | P0 | ⬜ | [#3](https://github.com/sks710931/lite-editor/issues/3) |
-| F3.2 | Replace in file (Ctrl+H): replace and replace all, undoable as one step | P0 | ⬜ | [#4](https://github.com/sks710931/lite-editor/issues/4) |
-| F3.3 | Go to line (Ctrl+G) | P0 | ⬜ | [#5](https://github.com/sks710931/lite-editor/issues/5) |
+| F3.1 | Find in file (Ctrl+F): match case, whole word, regex; next/previous; highlight matches | P0 | ✅ | — |
+| F3.2 | Replace in file (Ctrl+H): replace and replace all, undoable as one step | P0 | ✅ | — |
+| F3.3 | Go to line (Ctrl+G) | P0 | ✅ | — |
 | F3.4 | Search in files across the folder, streaming results and honoring `.gitignore` | P1 | ⬜ | [#20](https://github.com/sks710931/lite-editor/issues/20) |
 | F3.5 | Quick open file by name (Ctrl+P) with fuzzy match | P1 | ⬜ | [#21](https://github.com/sks710931/lite-editor/issues/21) |
 
@@ -189,7 +189,7 @@ Lite Editor counts as a usable **minimum code editor** when every **P0** item is
 within the **R1.1** budgets. Remaining P0 work, in suggested order:
 
 1. **F4.2 Tabs** ([#1](https://github.com/sks710931/lite-editor/issues/1)) and **F4.1 line numbers** ([#2](https://github.com/sks710931/lite-editor/issues/2))
-2. **F3.1 to F3.3** Find, replace, go to line ([#3](https://github.com/sks710931/lite-editor/issues/3), [#4](https://github.com/sks710931/lite-editor/issues/4), [#5](https://github.com/sks710931/lite-editor/issues/5))
+2. *(F3.1, F3.2, and F3.3 ✅)*
 3. *(F2.3 and F2.4 ✅)*
 4. **F5** Tree-sitter syntax highlighting ([#12](https://github.com/sks710931/lite-editor/issues/12)) with **F8.1** language pack format ([#11](https://github.com/sks710931/lite-editor/issues/11))
 5. **F6.1 / F6.2** External formatter ([#13](https://github.com/sks710931/lite-editor/issues/13))

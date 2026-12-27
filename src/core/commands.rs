@@ -21,6 +21,11 @@ pub enum Command {
     Indent,
     Unindent,
     SelectAll,
+    GoToLine,
+    Find,
+    Replace,
+    FindNext,
+    FindPrev,
     Shortcuts,
     About,
 }
@@ -29,6 +34,7 @@ pub enum Command {
 pub enum Key {
     Char(char),
     Tab,
+    F3,
     F4,
 }
 
@@ -90,6 +96,13 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
             Some(Command::Unindent),
             None,
             Some(Command::SelectAll),
+            None,
+            Some(Command::Find),
+            Some(Command::Replace),
+            Some(Command::FindNext),
+            Some(Command::FindPrev),
+            None,
+            Some(Command::GoToLine),
         ],
     ),
     (
@@ -99,7 +112,7 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
 ];
 
 impl Command {
-    pub const ALL: [Command; 18] = [
+    pub const ALL: [Command; 23] = [
         Command::NewFile,
         Command::OpenFile,
         Command::OpenFolder,
@@ -116,6 +129,11 @@ impl Command {
         Command::Indent,
         Command::Unindent,
         Command::SelectAll,
+        Command::Find,
+        Command::Replace,
+        Command::FindNext,
+        Command::FindPrev,
+        Command::GoToLine,
         Command::Shortcuts,
         Command::About,
     ];
@@ -139,6 +157,11 @@ impl Command {
             Command::Indent => "edit.indent",
             Command::Unindent => "edit.unindent",
             Command::SelectAll => "edit.select_all",
+            Command::GoToLine => "edit.goto_line",
+            Command::Find => "edit.find",
+            Command::Replace => "edit.replace",
+            Command::FindNext => "edit.find_next",
+            Command::FindPrev => "edit.find_prev",
             Command::Shortcuts => "about.shortcuts",
             Command::About => "about.about",
         }
@@ -167,6 +190,11 @@ impl Command {
             Command::Indent => "&Indent Line",
             Command::Unindent => "&Outdent Line",
             Command::SelectAll => "Select &All",
+            Command::GoToLine => "&Go to Line...",
+            Command::Find => "&Find...",
+            Command::Replace => "&Replace...",
+            Command::FindNext => "Find Ne&xt",
+            Command::FindPrev => "Find Pre&vious",
             Command::Shortcuts => "&Keyboard Shortcuts",
             Command::About => "&About Lite Editor",
         }
@@ -209,6 +237,21 @@ impl Command {
                 key: Key::Tab,
             }),
             Command::SelectAll => ctrl('a'),
+            Command::GoToLine => ctrl('g'),
+            Command::Find => ctrl('f'),
+            Command::Replace => ctrl('h'),
+            Command::FindNext => Some(Shortcut {
+                ctrl: false,
+                shift: false,
+                alt: false,
+                key: Key::F3,
+            }),
+            Command::FindPrev => Some(Shortcut {
+                ctrl: false,
+                shift: true,
+                alt: false,
+                key: Key::F3,
+            }),
             Command::Shortcuts => None,
             Command::About => None,
         }
@@ -230,6 +273,7 @@ impl Shortcut {
         match self.key {
             Key::Char(c) => s.push(c.to_ascii_uppercase()),
             Key::Tab => s.push_str("Tab"),
+            Key::F3 => s.push_str("F3"),
             Key::F4 => s.push_str("F4"),
         }
         s

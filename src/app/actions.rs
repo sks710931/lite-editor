@@ -86,6 +86,11 @@ impl Editor {
                 self.content.perform(Action::SelectAll);
                 Task::none()
             }
+            Command::GoToLine => self.open_goto(),
+            Command::Find => self.open_find(false),
+            Command::Replace => self.open_find(true),
+            Command::FindNext => self.find_next(),
+            Command::FindPrev => self.find_prev(),
             Command::Shortcuts => {
                 self.dialog_open = true;
                 let d = self.message_dialog(

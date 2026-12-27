@@ -530,22 +530,53 @@ impl editor::Editor for Editor {
     fn move_to(&mut self, cursor: Cursor) {
         self.with_internal_mut(|internal| {
             // TODO: Expose `Affinity`
+            let target_line = cursor.position.line;
             internal.editor.set_cursor(cosmic_text::Cursor {
-                line: cursor.position.line,
+                line: target_line,
                 index: cursor.position.column,
                 affinity: cosmic_text::Affinity::Before,
             });
 
-            if let Some(selection) = cursor.selection {
-                internal
-                    .editor
-                    .set_selection(cosmic_text::Selection::Normal(
-                        cosmic_text::Cursor {
-                            line: selection.line,
-                            index: selection.column,
-                            affinity: cosmic_text::Affinity::Before,
-                        },
-                    ));
+            // lite-editor patch: clear selection when caller passes `None`.
+            match cursor.selection {
+                Some(selection) => {
+                    internal
+                        .editor
+                        .set_selection(cosmic_text::Selection::Normal(
+                            cosmic_text::Cursor {
+                                line: selection.line,
+                                index: selection.column,
+                                affinity: cosmic_text::Affinity::Before,
+                            },
+                        ));
+                }
+                None => {
+                    internal
+                        .editor
+                        .set_selection(cosmic_text::Selection::None);
+                }
+            }
+
+            // lite-editor patch: when jumping outside the current viewport, move
+            // `scroll.line` directly near the target (roughly centered) so cosmic-text's
+            // `shape_until_cursor` does not shape every intermediate line on huge files.
+            let buffer = buffer_mut_from_editor(&mut internal.editor);
+            let line_h = buffer.metrics().line_height.max(1.0);
+            let view_h = if internal.bounds.height > 0.0 {
+                internal.bounds.height
+            } else {
+                0.0
+            };
+            if view_h > 0.0 {
+                let visible = (view_h / line_h).ceil().max(1.0) as usize;
+                let scroll = buffer.scroll();
+                if target_line < scroll.line || target_line >= scroll.line.saturating_add(visible) {
+                    buffer.set_scroll(cosmic_text::Scroll {
+                        line: target_line.saturating_sub(visible / 2),
+                        vertical: 0.0,
+                        horizontal: 0.0,
+                    });
+                }
             }
         });
     }
