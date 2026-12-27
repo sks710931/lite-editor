@@ -1,10 +1,11 @@
-//! Bottom status bar: cursor position, file info, transient messages, and renderer switch.
+//! Bottom status bar: cursor position, file stats, status messages, language,
+//! encoding, line ending toggle, and renderer switch.
 
 use iced::widget::{button, container, row, space, text};
 use iced::{Element, Fill};
 
 use crate::app::{Editor, Message};
-use crate::core::file_io;
+use crate::core::{encoding, file_io};
 
 pub fn view(editor: &Editor) -> Element<'_, Message> {
     let cursor = editor.content.cursor().position;
@@ -17,6 +18,12 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
     } else {
         String::new()
     };
+
+    let language = encoding::language_for_path(editor.doc.path.as_deref());
+    let eol_button = button(text(editor.doc.line_ending.label()).size(12))
+        .padding([1, 6])
+        .style(button::text)
+        .on_press(Message::ToggleLineEnding);
 
     let renderer_button = button(
         text(format!(
@@ -36,9 +43,12 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
             text(file_info).size(12),
             text(editor.status.as_deref().unwrap_or("")).size(12),
             space::horizontal(),
+            text(language).size(12),
+            text(editor.doc.encoding.label()).size(12),
+            eol_button,
             renderer_button,
         ]
-        .spacing(16)
+        .spacing(12)
         .align_y(iced::Center),
     )
     .padding([0, 10])

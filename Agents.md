@@ -68,7 +68,7 @@ src/
 tests/                 # Separate Rust test files (one per domain module)
 examples/              # Headless benchmarks & memory regression harnesses
 scripts/               # Automated UI tests & memory/comparison scripts
-docs/                  # Memory metrics & technical notes
+docs/                  # Benchmarks log (`benchmarks.md`) & memory notes (`memory-metrics.md`)
 vendor/                # Minimal upstream patches (marked `lite-editor patch`)
 ```
 
@@ -142,9 +142,13 @@ top-level modules under `src/` (e.g., `src/syntax/`, `src/lsp/`, `src/git/`, `sr
 ### Workflow Guardrails
 - Do **not** install new system software without explicit user permission.
 - Do **not** run `git commit` or modify git history unless the user explicitly asks.
-- After any feature or structural change that touches rendering, buffering, or dependencies,
-  re-run `scripts/bench.ps1` (and `scripts/menu_test.ps1` for UI changes) and update
-  `docs/memory-metrics.md` if numbers move.
+- **Mandatory post-task memory benchmark:** After **every coding task completion**, build
+  the release binary (`cargo build --release`), run the memory benchmark
+  (`powershell -File scripts/bench.ps1 -Renderers cpu`, plus `scripts/bench.ps1` for both
+  renderers when touching rendering/dependencies, and `scripts/menu_test.ps1` for UI changes),
+  and record the timestamped results, binary size, and delta against the previous entry in
+  [docs/benchmarks.md](docs/benchmarks.md). Flag any regression exceeding 10 % or an R1.1
+  hard limit before closing the task.
 
 ---
 

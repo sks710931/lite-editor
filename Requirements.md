@@ -60,7 +60,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | F1.1 | New, Open File, Open Folder, Save, Save As, Close File, Close Folder, Exit | P0 | ✅ | — |
 | F1.2 | Prompt to save unsaved changes before discarding (close, exit, open, renderer switch) | P0 | ✅ | — |
 | F1.3 | Atomic save (temp file + rename) so a failed save never truncates the original | P0 | ✅ | — |
-| F1.4 | Detect and preserve the encoding (UTF-8, UTF-8 BOM, UTF-16) and line endings (CRLF/LF), shown in the status bar | P0 | 🟡 UTF-8 and EOL kept; no UTF-16, not shown | [#8](https://github.com/sks710931/lite-editor/issues/8) |
+| F1.4 | Detect and preserve the encoding (UTF-8, UTF-8 BOM, UTF-16) and line endings (CRLF/LF), shown in the status bar | P0 | ✅ | — |
 | F1.5 | Refuse binary files; size limit with a clear message | P0 | ✅ (64 MB) | — |
 | F1.6 | Detect changes on disk to an open file and offer to reload | P1 | ⬜ | [#15](https://github.com/sks710931/lite-editor/issues/15) |
 | F1.7 | Recent files and folders list; reopen the last session | P1 | ⬜ | [#16](https://github.com/sks710931/lite-editor/issues/16) |
@@ -96,7 +96,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 |---|---|---|---|---|
 | F4.1 | Line numbers gutter | P0 | ⬜ | [#2](https://github.com/sks710931/lite-editor/issues/2) |
 | F4.2 | Tabs for multiple open files, each with its own undo and dirty state; Ctrl+Tab to switch | P0 | ⬜ | [#1](https://github.com/sks710931/lite-editor/issues/1) |
-| F4.3 | Status bar: Ln/Col, encoding, line ending, language, renderer | P0 | 🟡 Ln/Col and renderer | [#9](https://github.com/sks710931/lite-editor/issues/9) |
+| F4.3 | Status bar: Ln/Col, encoding, line ending, language, renderer | P0 | ✅ | — |
 | F4.4 | Current-line highlight; visible selection | P0 | 🟡 selection only | [#10](https://github.com/sks710931/lite-editor/issues/10) |
 | F4.5 | Word wrap toggle (Alt+Z) | P1 | ⬜ | [#22](https://github.com/sks710931/lite-editor/issues/22) |
 | F4.6 | Zoom font size (Ctrl+= / Ctrl+-) | P1 | ⬜ | [#23](https://github.com/sks710931/lite-editor/issues/23) |
@@ -193,7 +193,7 @@ within the **R1.1** budgets. Remaining P0 work, in suggested order:
 3. **F2.3 / F2.4** Auto-indent and indent settings ([#6](https://github.com/sks710931/lite-editor/issues/6), [#7](https://github.com/sks710931/lite-editor/issues/7))
 4. **F5** Tree-sitter syntax highlighting ([#12](https://github.com/sks710931/lite-editor/issues/12)) with **F8.1** language pack format ([#11](https://github.com/sks710931/lite-editor/issues/11))
 5. **F6.1 / F6.2** External formatter ([#13](https://github.com/sks710931/lite-editor/issues/13))
-6. **F1.4 / F4.3 / F4.4** Encoding & line endings, status bar indicators, current-line highlight ([#8](https://github.com/sks710931/lite-editor/issues/8), [#9](https://github.com/sks710931/lite-editor/issues/9), [#10](https://github.com/sks710931/lite-editor/issues/10))
+6. **F4.4** Current-line highlight ([#10](https://github.com/sks710931/lite-editor/issues/10)) *(F1.4 and F4.3 ✅)*
 7. **F12.3** Hot-exit backup of unsaved buffers ([#14](https://github.com/sks710931/lite-editor/issues/14))
 
 Each step re-runs `scripts/bench.ps1` and records the memory delta in `docs/memory-metrics.md`.

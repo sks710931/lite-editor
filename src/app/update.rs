@@ -128,25 +128,29 @@ impl Editor {
                         self.doc = Document {
                             path: Some(loaded.path),
                             bytes: loaded.bytes,
+                            encoding: loaded.encoding,
+                            line_ending: loaded.line_ending,
+                            saved_line_ending: loaded.line_ending,
                         };
                         self.history = History::default();
-                        self.status = loaded.lossy_utf8.then(|| {
-                            "Invalid UTF-8 was replaced with \u{FFFD}; saving will write UTF-8"
-                                .to_string()
+                        self.status = loaded.lossy_decode.then(|| {
+                            format!(
+                                "Invalid {} bytes were replaced with \u{FFFD}",
+                                loaded.encoding.label(),
+                            )
                         });
                     }
                     Err(e) => self.status = Some(e),
                 }
                 Task::none()
             }
-            Message::Saved(result, id) => match result {
+            Message::Saved(result, id, saved_eol) => match result {
                 Ok((path, bytes)) => {
                     self.history.mark_saved_id(id);
                     self.status = Some(format!("Saved {}", path.display()));
-                    self.doc = Document {
-                        path: Some(path),
-                        bytes,
-                    };
+                    self.doc.path = Some(path);
+                    self.doc.bytes = bytes;
+                    self.doc.saved_line_ending = saved_eol;
                     match self.pending.take() {
                         Some(p) => self.run_pending(p),
                         None => Task::none(),
@@ -158,13 +162,21 @@ impl Editor {
                     Task::none()
                 }
             },
+            Message::ToggleLineEnding => {
+                self.doc.line_ending = self.doc.line_ending.toggled();
+                self.status = Some(format!(
+                    "Line endings set to {}",
+                    self.doc.line_ending.label()
+                ));
+                Task::none()
+            }
             Message::SwitchRenderer => self.guard(Pending::SwitchRenderer),
         }
     }
 
     /// Run `p` now, or ask to save first if there are unsaved changes.
     pub(super) fn guard(&mut self, p: Pending) -> Task<Message> {
-        if !self.history.is_modified() {
+        if !self.is_modified() {
             return self.run_pending(p);
         }
         if self.dialog_open {
@@ -218,8 +230,10 @@ impl Editor {
     fn save_to(&mut self, path: PathBuf) -> Task<Message> {
         let id = self.history.checkpoint();
         let text = self.content.text();
-        Task::perform(file_io::write_file(path, text), move |r| {
-            Message::Saved(r, id)
+        let encoding = self.doc.encoding;
+        let eol = self.doc.line_ending;
+        Task::perform(file_io::write_file(path, text, encoding, eol), move |r| {
+            Message::Saved(r, id, eol)
         })
     }
 

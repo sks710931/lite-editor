@@ -11,6 +11,7 @@ use rfd::{AsyncFileDialog, AsyncMessageDialog, MessageButtons, MessageDialogResu
 
 use crate::config::{Renderer, Settings};
 use crate::core::commands::{self, Command};
+use crate::core::encoding::{Encoding, LineEnding};
 use crate::core::explorer::Explorer;
 use crate::core::file_io::{self, LoadedFile};
 use crate::core::history::History;
@@ -38,6 +39,9 @@ pub fn run(settings: Settings, active_renderer: Renderer, paths: Vec<PathBuf>) -
 pub struct Document {
     pub path: Option<PathBuf>,
     pub bytes: u64,
+    pub encoding: Encoding,
+    pub line_ending: LineEnding,
+    pub saved_line_ending: LineEnding,
 }
 
 /// An action that would discard unsaved changes, waiting on the "save changes?" prompt.
@@ -84,7 +88,8 @@ pub enum Message {
     TreeScrolled(f32, f32),
     TreeOpen(PathBuf),
     FileLoaded(Result<LoadedFile, String>),
-    Saved(Result<(PathBuf, u64), String>, u64),
+    Saved(Result<(PathBuf, u64), String>, u64, LineEnding),
+    ToggleLineEnding,
     SwitchRenderer,
 }
 
@@ -138,9 +143,13 @@ impl Editor {
             .unwrap_or_else(|| "Untitled".into())
     }
 
+    pub(super) fn is_modified(&self) -> bool {
+        self.history.is_modified() || self.doc.line_ending != self.doc.saved_line_ending
+    }
+
     fn title(&self) -> String {
         let name = self.doc_name();
-        let mut parts = vec![if self.history.is_modified() {
+        let mut parts = vec![if self.is_modified() {
             format!("\u{25CF} {name}")
         } else {
             name
