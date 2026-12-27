@@ -4,7 +4,12 @@ pub mod cli;
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// Default number of columns per indentation level.
+pub const DEFAULT_INDENT_WIDTH: u8 = 4;
+/// Allowed indentation widths.
+pub const ALLOWED_INDENT_WIDTHS: [u8; 3] = [2, 4, 8];
 
 /// Rendering backend used by iced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -57,11 +62,58 @@ impl Renderer {
     }
 }
 
+/// Normalize an indent width to `{2, 4, 8}`, falling back to [`DEFAULT_INDENT_WIDTH`].
+pub fn normalize_indent_width(width: u8) -> u8 {
+    if ALLOWED_INDENT_WIDTHS.contains(&width) {
+        width
+    } else {
+        DEFAULT_INDENT_WIDTH
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_indent_width() -> u8 {
+    DEFAULT_INDENT_WIDTH
+}
+
+fn deserialize_indent_width<'de, D>(deserializer: D) -> Result<u8, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw = Option::<u64>::deserialize(deserializer)?;
+    let width = raw
+        .and_then(|v| u8::try_from(v).ok())
+        .unwrap_or(DEFAULT_INDENT_WIDTH);
+    Ok(normalize_indent_width(width))
+}
+
 /// User-configurable editor settings.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub renderer: Renderer,
+    /// When `true`, `Tab` inserts spaces; when `false`, `Tab` inserts `\t`.
+    #[serde(default = "default_true")]
+    pub insert_spaces: bool,
+    /// Visual tab width and indentation step (allowed: `2`, `4`, or `8`).
+    #[serde(
+        default = "default_indent_width",
+        deserialize_with = "deserialize_indent_width"
+    )]
+    pub indent_width: u8,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            renderer: Renderer::Cpu,
+            insert_spaces: true,
+            indent_width: DEFAULT_INDENT_WIDTH,
+        }
+    }
 }
 
 impl Settings {
@@ -83,6 +135,10 @@ impl Settings {
         std::fs::read_to_string(path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
+            .map(|mut s: Self| {
+                s.indent_width = normalize_indent_width(s.indent_width);
+                s
+            })
             .unwrap_or_default()
     }
 
@@ -99,5 +155,14 @@ impl Settings {
         }
         let json = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
         std::fs::write(path, json)
+    }
+
+    /// Short status-bar label for the indentation mode (e.g. `Spaces: 4` / `Tab Size: 4`).
+    pub fn indent_label(&self) -> String {
+        if self.insert_spaces {
+            format!("Spaces: {}", self.indent_width)
+        } else {
+            format!("Tab Size: {}", self.indent_width)
+        }
     }
 }

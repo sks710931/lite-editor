@@ -73,8 +73,8 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 |---|---|---|---|---|
 | F2.1 | Undo / redo with sensible grouping | P0 | ✅ | — |
 | F2.2 | Cut, copy, paste, select all | P0 | ✅ | — |
-| F2.3 | Indent / outdent the selection (Tab / Shift+Tab); auto-indent on Enter | P0 | 🟡 Tab via the widget; no auto-indent | [#6](https://github.com/sks710931/lite-editor/issues/6) |
-| F2.4 | Settings for tabs vs spaces and indent width | P0 | ⬜ | [#7](https://github.com/sks710931/lite-editor/issues/7) |
+| F2.3 | Indent / outdent the selection (Tab / Shift+Tab); auto-indent on Enter | P0 | ✅ | — |
+| F2.4 | Settings for tabs vs spaces and indent width | P0 | ✅ | — |
 | F2.5 | Toggle line comment (Ctrl+/) per language | P1 | ⬜ | [#17](https://github.com/sks710931/lite-editor/issues/17) |
 | F2.6 | Duplicate, move and delete line (Shift+Alt+↓, Alt+↑/↓, Ctrl+Shift+K) | P1 | ⬜ | [#18](https://github.com/sks710931/lite-editor/issues/18) |
 | F2.7 | Bracket matching and auto-closing pairs | P1 | ⬜ | [#19](https://github.com/sks710931/lite-editor/issues/19) |
@@ -190,7 +190,7 @@ within the **R1.1** budgets. Remaining P0 work, in suggested order:
 
 1. **F4.2 Tabs** ([#1](https://github.com/sks710931/lite-editor/issues/1)) and **F4.1 line numbers** ([#2](https://github.com/sks710931/lite-editor/issues/2))
 2. **F3.1 to F3.3** Find, replace, go to line ([#3](https://github.com/sks710931/lite-editor/issues/3), [#4](https://github.com/sks710931/lite-editor/issues/4), [#5](https://github.com/sks710931/lite-editor/issues/5))
-3. **F2.3 / F2.4** Auto-indent and indent settings ([#6](https://github.com/sks710931/lite-editor/issues/6), [#7](https://github.com/sks710931/lite-editor/issues/7))
+3. *(F2.3 and F2.4 ✅)*
 4. **F5** Tree-sitter syntax highlighting ([#12](https://github.com/sks710931/lite-editor/issues/12)) with **F8.1** language pack format ([#11](https://github.com/sks710931/lite-editor/issues/11))
 5. **F6.1 / F6.2** External formatter ([#13](https://github.com/sks710931/lite-editor/issues/13))
 6. **F4.4** Current-line highlight ([#10](https://github.com/sks710931/lite-editor/issues/10)) *(F1.4 and F4.3 ✅)*

@@ -170,6 +170,21 @@ impl Editor {
                 ));
                 Task::none()
             }
+            Message::ToggleIndentMode => {
+                self.settings.insert_spaces = !self.settings.insert_spaces;
+                match self.settings.save() {
+                    Ok(()) => {
+                        self.status = Some(format!(
+                            "Indentation set to {}",
+                            self.settings.indent_label()
+                        ));
+                    }
+                    Err(e) => {
+                        self.status = Some(format!("Could not save settings: {e}"));
+                    }
+                }
+                Task::none()
+            }
             Message::SwitchRenderer => self.guard(Pending::SwitchRenderer),
         }
     }

@@ -1,13 +1,16 @@
 //! Command dispatch (File / Edit / About) and undo-tracked edit helpers.
 
+use std::sync::Arc;
+
 use iced::Task;
-use iced::widget::text_editor::{self, Action, Edit};
+use iced::widget::text_editor::{self, Action, Cursor, Edit, Position};
 use rfd::{MessageButtons, MessageLevel};
 
 use super::{Editor, Message, Pending};
 use crate::config::Settings;
 use crate::core::commands::{self, Command};
 use crate::core::history::{self, Snapshot};
+use crate::core::indent::{self, IndentConfig, TextPos, TextSelection};
 
 impl Editor {
     pub(super) fn command(&mut self, cmd: Command) -> Task<Message> {
@@ -70,6 +73,14 @@ impl Editor {
                 None => Task::none(),
             },
             Command::Paste => iced::clipboard::read().map(Message::PasteText),
+            Command::Indent => {
+                self.apply_indent(true);
+                Task::none()
+            }
+            Command::Unindent => {
+                self.apply_indent(false);
+                Task::none()
+            }
             Command::SelectAll => {
                 self.history.observe(&Action::SelectAll);
                 self.content.perform(Action::SelectAll);
@@ -103,9 +114,43 @@ impl Editor {
         let Self {
             history, content, ..
         } = self;
-        history.before_edit(&edit, || (content.text(), content.cursor()));
-        content.perform(Action::Edit(edit));
+        if matches!(edit, Edit::Enter) {
+            let prefix = auto_indent_prefix(content);
+            let insert = Edit::Paste(Arc::new(format!("\n{prefix}")));
+            history.before_edit(&Edit::Enter, || (content.text(), content.cursor()));
+            content.perform(Action::Edit(insert));
+        } else {
+            history.before_edit(&edit, || (content.text(), content.cursor()));
+            content.perform(Action::Edit(edit));
+        }
         if history.too_large {
+            self.status = Some(format!(
+                "Undo is off for files over {} MB",
+                history::MAX_HISTORY_BYTES / (1024 * 1024),
+            ));
+        }
+    }
+
+    fn apply_indent(&mut self, indent: bool) {
+        let cfg = IndentConfig {
+            insert_spaces: self.settings.insert_spaces,
+            width: self.settings.indent_width,
+        };
+        let text = self.content.text();
+        let cursor = self.content.cursor();
+        let sel = to_text_selection(cursor);
+        let result = if indent {
+            indent::indent_text(&text, sel, cfg)
+        } else {
+            indent::unindent_text(&text, sel, cfg)
+        };
+        if !result.changed {
+            return;
+        }
+        self.history.before_edit(&Edit::Indent, || (text, cursor));
+        self.content = text_editor::Content::with_text(&result.text);
+        self.content.move_to(from_text_selection(result.cursor));
+        if self.history.too_large {
             self.status = Some(format!(
                 "Undo is off for files over {} MB",
                 history::MAX_HISTORY_BYTES / (1024 * 1024),
@@ -127,5 +172,43 @@ impl Editor {
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|| "unavailable".into()),
         )
+    }
+}
+
+fn auto_indent_prefix(content: &text_editor::Content) -> String {
+    let cursor = content.cursor();
+    let start = match cursor.selection {
+        Some(sel) if (sel.line, sel.column) < (cursor.position.line, cursor.position.column) => sel,
+        _ => cursor.position,
+    };
+    content
+        .line(start.line)
+        .map(|l| indent::leading_whitespace(&l.text, start.column).to_owned())
+        .unwrap_or_default()
+}
+
+fn to_text_selection(c: Cursor) -> TextSelection {
+    TextSelection {
+        position: TextPos {
+            line: c.position.line,
+            column: c.position.column,
+        },
+        selection: c.selection.map(|s| TextPos {
+            line: s.line,
+            column: s.column,
+        }),
+    }
+}
+
+fn from_text_selection(s: TextSelection) -> Cursor {
+    Cursor {
+        position: Position {
+            line: s.position.line,
+            column: s.position.column,
+        },
+        selection: s.selection.map(|p| Position {
+            line: p.line,
+            column: p.column,
+        }),
     }
 }

@@ -18,6 +18,8 @@ pub enum Command {
     Cut,
     Copy,
     Paste,
+    Indent,
+    Unindent,
     SelectAll,
     Shortcuts,
     About,
@@ -26,6 +28,7 @@ pub enum Command {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Char(char),
+    Tab,
     F4,
 }
 
@@ -83,6 +86,9 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
             Some(Command::Copy),
             Some(Command::Paste),
             None,
+            Some(Command::Indent),
+            Some(Command::Unindent),
+            None,
             Some(Command::SelectAll),
         ],
     ),
@@ -93,7 +99,7 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
 ];
 
 impl Command {
-    pub const ALL: [Command; 16] = [
+    pub const ALL: [Command; 18] = [
         Command::NewFile,
         Command::OpenFile,
         Command::OpenFolder,
@@ -107,6 +113,8 @@ impl Command {
         Command::Cut,
         Command::Copy,
         Command::Paste,
+        Command::Indent,
+        Command::Unindent,
         Command::SelectAll,
         Command::Shortcuts,
         Command::About,
@@ -128,6 +136,8 @@ impl Command {
             Command::Cut => "edit.cut",
             Command::Copy => "edit.copy",
             Command::Paste => "edit.paste",
+            Command::Indent => "edit.indent",
+            Command::Unindent => "edit.unindent",
             Command::SelectAll => "edit.select_all",
             Command::Shortcuts => "about.shortcuts",
             Command::About => "about.about",
@@ -154,6 +164,8 @@ impl Command {
             Command::Cut => "Cu&t",
             Command::Copy => "&Copy",
             Command::Paste => "&Paste",
+            Command::Indent => "&Indent Line",
+            Command::Unindent => "&Outdent Line",
             Command::SelectAll => "Select &All",
             Command::Shortcuts => "&Keyboard Shortcuts",
             Command::About => "&About Lite Editor",
@@ -184,6 +196,18 @@ impl Command {
             Command::Cut => ctrl('x'),
             Command::Copy => ctrl('c'),
             Command::Paste => ctrl('v'),
+            Command::Indent => Some(Shortcut {
+                ctrl: false,
+                shift: false,
+                alt: false,
+                key: Key::Tab,
+            }),
+            Command::Unindent => Some(Shortcut {
+                ctrl: false,
+                shift: true,
+                alt: false,
+                key: Key::Tab,
+            }),
             Command::SelectAll => ctrl('a'),
             Command::Shortcuts => None,
             Command::About => None,
@@ -205,6 +229,7 @@ impl Shortcut {
         }
         match self.key {
             Key::Char(c) => s.push(c.to_ascii_uppercase()),
+            Key::Tab => s.push_str("Tab"),
             Key::F4 => s.push_str("F4"),
         }
         s

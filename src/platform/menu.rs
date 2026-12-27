@@ -165,6 +165,7 @@ fn accelerator(s: Shortcut) -> Option<Accelerator> {
     }
     let code = match s.key {
         Key::F4 => Code::F4,
+        Key::Tab => Code::Tab,
         Key::Char(c) => match c {
             'a' => Code::KeyA,
             'c' => Code::KeyC,

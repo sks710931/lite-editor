@@ -1,5 +1,5 @@
 //! Bottom status bar: cursor position, file stats, status messages, language,
-//! encoding, line ending toggle, and renderer switch.
+//! encoding, line ending toggle, indent toggle, and renderer switch.
 
 use iced::widget::{button, container, row, space, text};
 use iced::{Element, Fill};
@@ -24,6 +24,10 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
         .padding([1, 6])
         .style(button::text)
         .on_press(Message::ToggleLineEnding);
+    let indent_button = button(text(editor.settings.indent_label()).size(12))
+        .padding([1, 6])
+        .style(button::text)
+        .on_press(Message::ToggleIndentMode);
 
     let renderer_button = button(
         text(format!(
@@ -46,6 +50,7 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
             text(language).size(12),
             text(editor.doc.encoding.label()).size(12),
             eol_button,
+            indent_button,
             renderer_button,
         ]
         .spacing(12)

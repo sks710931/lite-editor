@@ -92,7 +92,7 @@ function Clip { [System.Windows.Forms.Clipboard]::GetText() -replace "`r`n", "`n
 
 Check "menu bar attached" ($bar -ne [IntPtr]::Zero)
 Check "menus File/Edit/About" (($listing -join "|") -match '&File.*&Edit.*&About')
-Check "16 commands in menus" ($ids.Count -eq 16) $ids.Count
+Check "18 commands in menus" ($ids.Count -eq 18) $ids.Count
 Check "Undo grayed at start" (Grayed "Undo")
 Check "title shows file and folder" ((Title) -eq "sample.txt $Dash lite-editor-ui-test $Dash Lite Editor") (Title)
 
@@ -126,6 +126,16 @@ Cmd "Select All"; Cmd "Cut"
 Check "Cut copies selection" ((Clip) -eq "PASTED")
 Cmd "Save"; Start-Sleep -Milliseconds 500
 Check "Cut removes selection" ([IO.File]::ReadAllText($file) -eq "")
+
+# Indent / Outdent multi-line selection (works regardless of Spaces/Tabs setting)
+[System.Windows.Forms.Clipboard]::SetText("alpha`r`nbeta`r`n")
+Cmd "Paste"; Cmd "Select All"; Cmd "Indent Line"; Cmd "Save"; Start-Sleep -Milliseconds 500
+$indented = [IO.File]::ReadAllText($file)
+Check "Indent Line indents selected lines" ($indented -match "^[ \t]+alpha\r\n[ \t]+beta\r\n$") ($indented -replace "`r`n", '\n')
+Cmd "Outdent Line"; Cmd "Save"; Start-Sleep -Milliseconds 500
+$outdented = [IO.File]::ReadAllText($file)
+Check "Outdent Line restores selected lines" ($outdented -eq "alpha`r`nbeta`r`n") ($outdented -replace "`r`n", '\n')
+Cmd "Select All"; Cmd "Cut"; Cmd "Save"; Start-Sleep -Milliseconds 500
 
 # About menu
 Cmd "About Lite Editor"; $d = WaitDialog

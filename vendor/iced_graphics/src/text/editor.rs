@@ -11,7 +11,21 @@ use cosmic_text::Edit as _;
 
 use std::borrow::Cow;
 use std::fmt;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{self, Arc, RwLock};
+
+/// lite-editor patch: configurable visual tab width applied to editor buffers.
+static DEFAULT_TAB_WIDTH: AtomicU16 = AtomicU16::new(4);
+
+/// lite-editor patch: set the visual tab width (in monospace columns, clamped to >= 1)
+/// used when shaping `\t` characters in editor buffers.
+pub fn set_default_tab_width(tab_width: u16) {
+    DEFAULT_TAB_WIDTH.store(tab_width.max(1), Ordering::Relaxed);
+}
+
+fn default_tab_width() -> u16 {
+    DEFAULT_TAB_WIDTH.load(Ordering::Relaxed).max(1)
+}
 
 /// A multi-line text editor.
 #[derive(Debug, PartialEq)]
@@ -99,6 +113,7 @@ impl editor::Editor for Editor {
         // cosmic-text shapes only the first line instead of the whole document.
         // The real size is applied on the first `update`.
         buffer.set_size(font_system.raw(), None, Some(0.0));
+        buffer.set_tab_width(font_system.raw(), default_tab_width());
 
         buffer.set_text(
             font_system.raw(),
@@ -607,6 +622,12 @@ impl editor::Editor for Editor {
                 log::trace!("Updating `Wrap` strategy of `Editor`...");
 
                 buffer.set_wrap(font_system.raw(), new_wrap);
+            }
+
+            // lite-editor patch: keep visual tab width in sync with editor settings.
+            let desired_tab_width = default_tab_width();
+            if desired_tab_width != buffer.tab_width() {
+                buffer.set_tab_width(font_system.raw(), desired_tab_width);
             }
 
             if new_bounds != internal.bounds {

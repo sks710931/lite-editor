@@ -1,10 +1,10 @@
-//! Tests for settings persistence, renderer parsing, and CLI argument parsing.
+//! Tests for settings persistence, renderer parsing, indent options, and CLI parsing.
 
 use std::fs;
 use std::path::PathBuf;
 
 use lite_editor::config::cli::{parse_paths, parse_renderer};
-use lite_editor::config::{Renderer, Settings};
+use lite_editor::config::{DEFAULT_INDENT_WIDTH, Renderer, Settings, normalize_indent_width};
 
 #[test]
 fn renderer_defaults_and_parsing() {
@@ -28,14 +28,41 @@ fn settings_save_load_and_fallback() {
     let path = dir.join("nested/settings.json");
 
     // Missing file yields defaults.
-    assert_eq!(Settings::load_from(&path), Settings::default());
+    let def = Settings::default();
+    assert!(def.insert_spaces);
+    assert_eq!(def.indent_width, 4);
+    assert_eq!(def.indent_label(), "Spaces: 4");
+    assert_eq!(Settings::load_from(&path), def);
 
     // Save & reload round-trip.
     let saved = Settings {
         renderer: Renderer::Gpu,
+        insert_spaces: false,
+        indent_width: 2,
     };
+    assert_eq!(saved.indent_label(), "Tab Size: 2");
     saved.save_to(&path).unwrap();
     assert_eq!(Settings::load_from(&path), saved);
+
+    // Legacy JSON without indent fields stays valid and picks up defaults.
+    fs::write(&path, r#"{ "renderer": "gpu" }"#).unwrap();
+    let legacy = Settings::load_from(&path);
+    assert_eq!(legacy.renderer, Renderer::Gpu);
+    assert!(legacy.insert_spaces);
+    assert_eq!(legacy.indent_width, DEFAULT_INDENT_WIDTH);
+
+    // Unsupported indent_width values fall back to 4.
+    assert_eq!(normalize_indent_width(2), 2);
+    assert_eq!(normalize_indent_width(4), 4);
+    assert_eq!(normalize_indent_width(8), 8);
+    assert_eq!(normalize_indent_width(0), 4);
+    assert_eq!(normalize_indent_width(3), 4);
+    assert_eq!(normalize_indent_width(12), 4);
+
+    fs::write(&path, r#"{ "insert_spaces": false, "indent_width": 3 }"#).unwrap();
+    let invalid_width = Settings::load_from(&path);
+    assert!(!invalid_width.insert_spaces);
+    assert_eq!(invalid_width.indent_width, 4);
 
     // Corrupt JSON falls back to defaults.
     fs::write(&path, "{not valid json").unwrap();

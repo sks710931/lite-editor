@@ -82,7 +82,8 @@ First measurement after adding open folder / open file, with stock iced 0.14:
 2. **iced_graphics patch** (`vendor/iced_graphics/src/text/editor.rs`): the stock editor called
    cosmic-text's `set_text` on a buffer with no height, which shapes every line of the file
    (~25 KB per line). The buffer now gets a zero height first, and `update` prunes lines outside
-   the view.
+   the view. Also exposes `set_default_tab_width` (backed by an `AtomicU16`) so literal `\t`
+   characters render at the configured `indent_width` (2, 4, or 8 columns).
 3. **cosmic-text patch** (`vendor/cosmic-text/src/buffer_line.rs`): pruning only marked a line's
    shaping cache as "unused" and kept the allocation, so scrolling still retained every line ever
    shown. `reset_shaping` now drops the caches.

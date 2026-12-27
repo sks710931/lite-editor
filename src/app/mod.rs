@@ -20,6 +20,7 @@ use crate::ui;
 
 /// Launch the iced application window.
 pub fn run(settings: Settings, active_renderer: Renderer, paths: Vec<PathBuf>) -> iced::Result {
+    iced_graphics::text::editor::set_default_tab_width(u16::from(settings.indent_width));
     iced::application(
         move || Editor::new(settings.clone(), active_renderer, paths.clone()),
         Editor::update,
@@ -90,6 +91,7 @@ pub enum Message {
     FileLoaded(Result<LoadedFile, String>),
     Saved(Result<(PathBuf, u64), String>, u64, LineEnding),
     ToggleLineEnding,
+    ToggleIndentMode,
     SwitchRenderer,
 }
 
