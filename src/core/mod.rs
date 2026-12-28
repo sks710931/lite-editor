@@ -5,6 +5,7 @@ pub mod encoding;
 pub mod explorer;
 pub mod file_io;
 pub mod goto;
+pub mod gutter;
 pub mod history;
 pub mod indent;
 pub mod search;

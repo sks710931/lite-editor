@@ -2,15 +2,17 @@
 //! and monospace text editor pane with viewport-only search highlighting.
 
 use iced::keyboard::{self, key};
-use iced::widget::{button, column, container, row, text, text_editor, text_input};
-use iced::{Element, Fill, Font};
+use iced::widget::{button, column, container, row, stack, text, text_editor, text_input};
+use iced::{Background, Color, Element, Fill, Font};
 
 use super::find_bar;
+use super::gutter::{CurrentLineUnderlay, LineGutter};
 use super::search_highlighter::SearchHighlighter;
 use crate::app::goto::{EDITOR_INPUT_ID, GOTO_INPUT_ID};
 use crate::app::{Editor, Message};
 use crate::core::commands::Command;
 use crate::core::goto;
+use crate::core::gutter as gutter_core;
 
 pub fn view(editor: &Editor) -> Element<'_, Message> {
     let path_label = match &editor.doc.path {
@@ -36,9 +38,39 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
         .on_action(Message::Edit)
         .key_binding(key_binding)
         .font(Font::MONOSPACE)
+        .padding(gutter_core::EDITOR_PADDING)
+        .style(|theme, status| text_editor::Style {
+            background: Background::Color(Color::TRANSPARENT),
+            ..text_editor::default(theme, status)
+        })
         .height(Fill);
 
-    container(pane.push(widget)).padding(4).width(Fill).into()
+    let editor_stack = stack![
+        CurrentLineUnderlay::new(editor.settings.highlight_current_line),
+        widget
+    ]
+    .width(Fill)
+    .height(Fill);
+
+    let editor_body: Element<'_, Message> = if editor.settings.show_line_numbers {
+        row![
+            LineGutter::new(
+                editor.content.line_count(),
+                editor.settings.highlight_current_line,
+            ),
+            editor_stack
+        ]
+        .width(Fill)
+        .height(Fill)
+        .into()
+    } else {
+        editor_stack.into()
+    };
+
+    container(pane.push(editor_body))
+        .padding(4)
+        .width(Fill)
+        .into()
 }
 
 fn goto_bar(editor: &Editor) -> Element<'_, Message> {

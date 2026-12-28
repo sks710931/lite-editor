@@ -94,10 +94,10 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 
 | ID | Requirement | Pri | Status | Issue |
 |---|---|---|---|---|
-| F4.1 | Line numbers gutter | P0 | ⬜ | [#2](https://github.com/sks710931/lite-editor/issues/2) |
+| F4.1 | Line numbers gutter | P0 | ✅ | — |
 | F4.2 | Tabs for multiple open files, each with its own undo and dirty state; Ctrl+Tab to switch | P0 | ⬜ | [#1](https://github.com/sks710931/lite-editor/issues/1) |
 | F4.3 | Status bar: Ln/Col, encoding, line ending, language, renderer | P0 | ✅ | — |
-| F4.4 | Current-line highlight; visible selection | P0 | 🟡 selection only | [#10](https://github.com/sks710931/lite-editor/issues/10) |
+| F4.4 | Current-line highlight; visible selection | P0 | ✅ | — |
 | F4.5 | Word wrap toggle (Alt+Z) | P1 | ⬜ | [#22](https://github.com/sks710931/lite-editor/issues/22) |
 | F4.6 | Zoom font size (Ctrl+= / Ctrl+-) | P1 | ⬜ | [#23](https://github.com/sks710931/lite-editor/issues/23) |
 | F4.7 | Dark and light themes; follow the Windows setting | P1 | 🟡 dark only | [#24](https://github.com/sks710931/lite-editor/issues/24) |
@@ -188,12 +188,12 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 Lite Editor counts as a usable **minimum code editor** when every **P0** item is ✅ while staying
 within the **R1.1** budgets. Remaining P0 work, in suggested order:
 
-1. **F4.2 Tabs** ([#1](https://github.com/sks710931/lite-editor/issues/1)) and **F4.1 line numbers** ([#2](https://github.com/sks710931/lite-editor/issues/2))
+1. **F4.2 Tabs** ([#1](https://github.com/sks710931/lite-editor/issues/1)) *(F4.1 line numbers ✅)*
 2. *(F3.1, F3.2, and F3.3 ✅)*
 3. *(F2.3 and F2.4 ✅)*
 4. **F5** Tree-sitter syntax highlighting ([#12](https://github.com/sks710931/lite-editor/issues/12)) with **F8.1** language pack format ([#11](https://github.com/sks710931/lite-editor/issues/11))
 5. **F6.1 / F6.2** External formatter ([#13](https://github.com/sks710931/lite-editor/issues/13))
-6. **F4.4** Current-line highlight ([#10](https://github.com/sks710931/lite-editor/issues/10)) *(F1.4 and F4.3 ✅)*
+6. *(F4.4, F1.4, and F4.3 ✅)*
 7. **F12.3** Hot-exit backup of unsaved buffers ([#14](https://github.com/sks710931/lite-editor/issues/14))
 
 Each step re-runs `scripts/bench.ps1` and records the memory delta in `docs/memory-metrics.md`.

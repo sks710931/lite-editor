@@ -2,6 +2,7 @@
 
 mod editor_pane;
 mod find_bar;
+mod gutter;
 mod search_highlighter;
 mod sidebar;
 mod status_bar;

@@ -104,6 +104,12 @@ pub struct Settings {
         deserialize_with = "deserialize_indent_width"
     )]
     pub indent_width: u8,
+    /// When `true`, display the line-number gutter beside the editor.
+    #[serde(default = "default_true")]
+    pub show_line_numbers: bool,
+    /// When `true`, subtly highlight the active cursor line behind the text.
+    #[serde(default = "default_true")]
+    pub highlight_current_line: bool,
 }
 
 impl Default for Settings {
@@ -112,6 +118,8 @@ impl Default for Settings {
             renderer: Renderer::Cpu,
             insert_spaces: true,
             indent_width: DEFAULT_INDENT_WIDTH,
+            show_line_numbers: true,
+            highlight_current_line: true,
         }
     }
 }

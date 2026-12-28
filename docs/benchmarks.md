@@ -34,10 +34,44 @@ Chronological memory and startup benchmark log tracked after every completed cod
 | 2026-12-28 04:28 | `#3` & `#4`: Find/Replace (`regex-lite`) + highlight | 7.34 | 23.3 / 10.1 | 24.0 / 10.2 | 25.3 / 11.5 | 65.0 / 55.0 | 218.3 / 321.8 | 513 ms | **~0 MB delta**; +0.10 MB exe (`regex-lite`); CPU+GPU checked |
 | 2026-12-28 04:57 | Fix scroll crash on pruned line layouts | 7.34 | 23.4 / 9.3 | 24.7 / 10.3 | 25.3 / 11.5 | 64.9 / 54.8 | 218.2 / 321.6 | 482 ms | **~0 MB delta**; +0.00 MB exe; CPU+GPU checked |
 | 2026-12-28 05:09 | Viewport-only Find highlighting + `librechatlog.txt` bench | 7.34 | 24.4 / 10.1 | 24.7 / 10.3 | 25.9 / 11.9 | 64.8 / 54.7 | 218.2 / 321.6 | 493 ms | **Find+scroll: +693 → +1.6 MB**; `librechatlog.txt` 145.8 MB CPU / 339.2 MB GPU |
+| 2026-12-28 14:22 | `#2` & `#10`: Line numbers gutter + Current-line highlight | 7.35 | 24.5 / 10.2 | 25.0 / 10.7 | 25.3 / 12.0 | 64.8 / 54.8 | 218.2 / 321.6 | 373 ms | **~0 MB delta**; +0.01 MB exe; `librechatlog.txt` 146.1 MB CPU (`findDelta +1.6 MB`) |
 
 ---
 
 ## Latest Run Detail
+
+### 2026-12-28 14:22 — `#2` (`[F4.1]`) Line Numbers Gutter & `#10` (`[F4.4]`) Current-Line Highlight
+- **Exe size:** `7.35 MB` (`+0.01 MB` vs `7.34 MB`)
+- **Tests:** `cargo test` 52/52, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 28/28 (23 commands)
+- **Real-world log stress test (`scripts/real_file_test.ps1` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=145.9 MB`, `preFind=149.6 MB`, `postFind=151.2 MB`, `findDelta=+1.6 MB`
+  - **GPU:** PASS — `open=340.0 MB`, `preFind=348.5 MB`, `postFind=350.6 MB`, `findDelta=+2.1 MB`
+- **Results (`scripts/bench.ps1` — CPU & GPU renderers):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 24.5 | 10.2 | 24.5 | 461 | +0.1 MB |
+| CPU | Folder: project root | 23.6 | 9.5 | 24.0 | 151 | 0.0 MB |
+| CPU | Folder: 5,000 files, flat | 25.3 | 12.0 | 25.7 | 155 | −0.6 MB |
+| CPU | Folder + `src\main.rs` | 25.0 | 10.7 | 25.0 | 374 | +0.3 MB |
+| CPU | 1 MB file | 29.4 | 16.2 | 29.4 | 374 | +0.9 MB |
+| CPU | 10 MB file | 64.8 | 54.8 | 72.0 | 373 | 0.0 MB |
+| CPU | 50 MB file | 218.2 | 321.6 | 376.6 | 578 | 0.0 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.1 | 170.2 | 200.8 | 482 | +0.3 MB |
+| GPU | Empty window | 218.3 | 254.1 | 218.3 | 169 | +0.3 MB |
+| GPU | Folder: project root | 218.4 | 254.7 | 218.4 | 157 | +0.5 MB |
+| GPU | Folder: 5,000 files, flat | 220.1 | 256.8 | 220.1 | 155 | +0.5 MB |
+| GPU | Folder + `src\main.rs` | 219.3 | 252.5 | 219.3 | 1581 | +0.4 MB |
+| GPU | 1 MB file | 223.6 | 258.6 | 223.6 | 1576 | +0.3 MB |
+| GPU | 10 MB file | 259.2 | 297.5 | 261.7 | 1684 | +0.5 MB |
+| GPU | 50 MB file | 412.4 | 565.7 | 566.1 | 1805 | +0.1 MB |
+| GPU | `librechatlog.txt` (27.7 MB) | 340.0 | 411.2 | 390.5 | 1788 | +0.8 MB |
+
+- **Status:** All R1.1 budgets and R1.3 targets passing; zero regressions.
+
+---
+
+## Previous Run Detail
 
 ### 2026-12-28 05:09 — Viewport-Only Highlighting & `librechatlog.txt` Benchmark Integration
 - **Exe size:** `7.34 MB` (`+0.00 MB` vs `7.34 MB`)

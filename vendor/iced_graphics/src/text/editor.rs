@@ -12,7 +12,7 @@ use cosmic_text::Edit as _;
 use std::borrow::Cow;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
-use std::sync::{self, Arc, RwLock};
+use std::sync::{self, Arc, OnceLock, RwLock};
 
 /// lite-editor patch: configurable visual tab width applied to editor buffers.
 static DEFAULT_TAB_WIDTH: AtomicU16 = AtomicU16::new(4);
@@ -39,6 +39,124 @@ pub fn set_viewport_only_highlight(enabled: bool) {
 
 fn viewport_only_highlight() -> bool {
     VIEWPORT_ONLY_HIGHLIGHT.load(Ordering::Relaxed)
+}
+
+/// lite-editor patch: one visible logical line's vertical geometry inside the editor viewport.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VisibleLine {
+    /// Zero-based logical line index.
+    pub line: usize,
+    /// Top offset in pixels relative to the editor text bounds (may be negative when partially scrolled).
+    pub y: f32,
+    /// Total height in pixels across all wrapped visual rows of this logical line.
+    pub height: f32,
+    /// Height in pixels of the first visual row of this logical line.
+    pub first_row_height: f32,
+}
+
+/// lite-editor patch: viewport-only metrics published during [`Editor::update`]
+/// for aligned line-number gutter and behind-text current-line highlighting.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ViewportMetrics {
+    /// Total logical line count in the buffer.
+    pub line_count: usize,
+    /// Default line height in pixels.
+    pub line_height: f32,
+    /// Font size in pixels.
+    pub font_size: f32,
+    /// Zero-based logical line index of the active cursor.
+    pub cursor_line: usize,
+    /// True when an active selection spans more than one logical line.
+    pub has_multiline_selection: bool,
+    /// True when the buffer is empty (placeholder text is shown).
+    pub is_empty: bool,
+    /// Logical lines currently intersecting the viewport.
+    pub visible_lines: Vec<VisibleLine>,
+}
+
+static LAST_VIEWPORT: OnceLock<RwLock<ViewportMetrics>> = OnceLock::new();
+
+fn viewport_lock() -> &'static RwLock<ViewportMetrics> {
+    LAST_VIEWPORT.get_or_init(|| RwLock::new(ViewportMetrics::default()))
+}
+
+/// lite-editor patch: return a clone of the most recently laid-out viewport metrics.
+pub fn last_viewport_metrics() -> ViewportMetrics {
+    viewport_lock()
+        .read()
+        .map(|guard| guard.clone())
+        .unwrap_or_default()
+}
+
+fn publish_viewport_metrics(internal: &Internal) {
+    let buffer = buffer_from_editor(&internal.editor);
+    let metrics = buffer.metrics();
+    let default_lh = metrics.line_height.max(1.0);
+    let scroll = buffer.scroll();
+    let view_height = internal.bounds.height;
+    let cursor_line = internal.editor.cursor().line;
+    let has_multiline_selection = internal
+        .editor
+        .selection_bounds()
+        .is_some_and(|(start, end)| start.line != end.line);
+    let is_empty = buffer.lines.is_empty()
+        || (buffer.lines.len() == 1 && buffer.lines[0].text().is_empty());
+
+    let Ok(mut guard) = viewport_lock().write() else {
+        return;
+    };
+    guard.line_count = buffer.lines.len();
+    guard.line_height = default_lh;
+    guard.font_size = metrics.font_size;
+    guard.cursor_line = cursor_line;
+    guard.has_multiline_selection = has_multiline_selection;
+    guard.is_empty = is_empty;
+    guard.visible_lines.clear();
+
+    if let Some(slice) = buffer.lines.get(scroll.line..) {
+        let mut line_top = -scroll.vertical;
+        for (i, line) in slice.iter().enumerate() {
+            let Some(layout) = line.layout_opt() else {
+                break;
+            };
+            let first_row_height = layout
+                .first()
+                .and_then(|l| l.line_height_opt)
+                .unwrap_or(default_lh);
+            let total_height = if layout.is_empty() {
+                default_lh
+            } else {
+                layout
+                    .iter()
+                    .map(|l| l.line_height_opt.unwrap_or(default_lh))
+                    .sum()
+            };
+            let start_y = line_top;
+            line_top += total_height;
+
+            // Match cosmic-text `LayoutRunIter`'s exact bottom cutoff so gutter numbers
+            // are never emitted for a trailing line whose glyphs fall below the viewport.
+            let first_glyph_top = layout
+                .first()
+                .map(|l| {
+                    let lh = l.line_height_opt.unwrap_or(default_lh);
+                    let glyph_h = l.max_ascent + l.max_descent;
+                    start_y + (lh - glyph_h) / 2.0
+                })
+                .unwrap_or(start_y);
+            if view_height > 0.0 && first_glyph_top > view_height {
+                break;
+            }
+            if start_y + total_height > 0.0 {
+                guard.visible_lines.push(VisibleLine {
+                    line: scroll.line + i,
+                    y: start_y,
+                    height: total_height,
+                    first_row_height,
+                });
+            }
+        }
+    }
 }
 
 /// A multi-line text editor.
@@ -709,6 +827,10 @@ impl editor::Editor for Editor {
             // lite-editor patch: prune shaping of lines outside the viewport so memory
             // stays proportional to what is visible, not to the file size.
             internal.editor.shape_as_needed(font_system.raw(), true);
+
+            // lite-editor patch: publish viewport-only line geometry for gutter and
+            // current-line highlight rendering on the same frame.
+            publish_viewport_metrics(internal);
         });
     }
 

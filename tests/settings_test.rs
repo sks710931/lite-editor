@@ -31,6 +31,8 @@ fn settings_save_load_and_fallback() {
     let def = Settings::default();
     assert!(def.insert_spaces);
     assert_eq!(def.indent_width, 4);
+    assert!(def.show_line_numbers);
+    assert!(def.highlight_current_line);
     assert_eq!(def.indent_label(), "Spaces: 4");
     assert_eq!(Settings::load_from(&path), def);
 
@@ -39,17 +41,21 @@ fn settings_save_load_and_fallback() {
         renderer: Renderer::Gpu,
         insert_spaces: false,
         indent_width: 2,
+        show_line_numbers: false,
+        highlight_current_line: false,
     };
     assert_eq!(saved.indent_label(), "Tab Size: 2");
     saved.save_to(&path).unwrap();
     assert_eq!(Settings::load_from(&path), saved);
 
-    // Legacy JSON without indent fields stays valid and picks up defaults.
+    // Legacy JSON without newer fields stays valid and picks up defaults.
     fs::write(&path, r#"{ "renderer": "gpu" }"#).unwrap();
     let legacy = Settings::load_from(&path);
     assert_eq!(legacy.renderer, Renderer::Gpu);
     assert!(legacy.insert_spaces);
     assert_eq!(legacy.indent_width, DEFAULT_INDENT_WIDTH);
+    assert!(legacy.show_line_numbers);
+    assert!(legacy.highlight_current_line);
 
     // Unsupported indent_width values fall back to 4.
     assert_eq!(normalize_indent_width(2), 2);
