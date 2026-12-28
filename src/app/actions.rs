@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use iced::widget::text_editor::{self, Action, Cursor, Edit, Position};
+use iced_graphics::text::editor as gfx_editor;
 use rfd::{MessageButtons, MessageLevel};
 
 use super::{Editor, Message, Pending};
@@ -163,8 +164,28 @@ impl Editor {
             insert_spaces: self.settings.insert_spaces,
             width: self.settings.indent_width,
         };
-        let text = self.content.text();
         let cursor = self.content.cursor();
+        // Fast path: collapsed Tab edits in-place so scroll offset and buffer caches stay untouched.
+        if indent && cursor.selection.is_none() {
+            let unit = cfg.inline_at(cursor.position.column);
+            let text = self.content.text();
+            self.active_tab_mut()
+                .history
+                .before_edit(&Edit::Indent, || (text, cursor));
+            self.content
+                .perform(Action::Edit(Edit::Paste(Arc::new(unit))));
+            let too_large = self.active_tab().history.too_large;
+            self.enforce_undo_budget();
+            if too_large {
+                self.status = Some(format!(
+                    "Undo is off for files over {} MB",
+                    history::MAX_HISTORY_BYTES / (1024 * 1024),
+                ));
+            }
+            return;
+        }
+
+        let text = self.content.text();
         let sel = to_text_selection(cursor);
         let result = if indent {
             indent::indent_text(&text, sel, cfg)
@@ -174,10 +195,15 @@ impl Editor {
         if !result.changed {
             return;
         }
+        let top_line = gfx_editor::last_viewport_metrics()
+            .visible_lines
+            .first()
+            .map(|v| v.line);
         self.active_tab_mut()
             .history
             .before_edit(&Edit::Indent, || (text, cursor));
         self.content = text_editor::Content::with_text(&result.text);
+        gfx_editor::set_next_scroll_line(top_line);
         self.content.move_to(from_text_selection(result.cursor));
         let too_large = self.active_tab().history.too_large;
         self.enforce_undo_budget();
@@ -190,7 +216,12 @@ impl Editor {
     }
 
     fn restore(&mut self, snap: Snapshot) {
+        let top_line = gfx_editor::last_viewport_metrics()
+            .visible_lines
+            .first()
+            .map(|v| v.line);
         self.content = text_editor::Content::with_text(&snap.text);
+        gfx_editor::set_next_scroll_line(top_line);
         self.content.move_to(snap.cursor);
     }
 

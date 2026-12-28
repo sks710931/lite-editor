@@ -166,11 +166,12 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 
 | ID | Requirement | Pri | Status | Issue |
 |---|---|---|---|---|
-| F11.1 | JSON settings file in `%APPDATA%\LiteEditor\settings.json` | P0 | ✅ (renderer) | — |
+| F11.1 | JSON settings file in `%APPDATA%\LiteEditor\settings.json` | P0 | ✅ | — |
 | F11.2 | One command table drives the menus, shortcuts and help dialog | P0 | ✅ | — |
 | F11.3 | Native menu bar (File, Edit, About) with shortcuts shown | P0 | ✅ | — |
 | F11.4 | User-configurable keybindings | P2 | ⬜ | [#47](https://github.com/sks710931/lite-editor/issues/47) |
 | F11.5 | Command palette (Ctrl+Shift+P) | P2 | ⬜ | [#48](https://github.com/sks710931/lite-editor/issues/48) |
+| F11.6 | Settings UI (`Ctrl+,`) to edit `settings.json` live, plus shortcut to open raw JSON in a tab | P1 | ⬜ | [#52](https://github.com/sks710931/lite-editor/issues/52) |
 
 ## F12. Platform and reliability
 

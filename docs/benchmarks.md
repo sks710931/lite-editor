@@ -37,10 +37,108 @@ Chronological memory and startup benchmark log tracked after every completed cod
 | 2026-12-28 14:22 | `#2` & `#10`: Line numbers gutter + Current-line highlight | 7.35 | 24.5 / 10.2 | 25.0 / 10.7 | 25.3 / 12.0 | 64.8 / 54.8 | 218.2 / 321.6 | 373 ms | **~0 MB delta**; +0.01 MB exe; `librechatlog.txt` 146.1 MB CPU (`findDelta +1.6 MB`) |
 | 2026-12-28 15:04 | `#1`: Multi-tab support, dehydration & shared undo budget | 7.38 | 23.6 / 9.4 | 25.1 / 10.6 | 26.0 / 12.0 | 65.2 / 55.1 | 218.6 / 321.8 | 388 ms | **~0 MB delta**; **10 small tabs: 23.8 / 10.1 MB (~0.08 MB/tab)**; +0.03 MB exe |
 | 2026-12-28 16:52 | `#13`: External formatter (`Shift+Alt+F`) | 7.44 | 24.6 / 10.1 | 24.9 / 10.3 | 25.4 / 11.2 | 65.0 / 54.7 | 218.3 / 321.4 | 484 ms | **~0 MB delta**; **10 small tabs: 24.6 / 10.2 MB**; +0.06 MB exe |
+| 2026-12-28 17:08 | Fix gutter scroll repaint (`Text::Cached::visible_bounds`) | 7.44 | 24.5 / 10.2 | 24.8 / 10.3 | 25.4 / 12.4 | 64.9 / 54.8 | 218.3 / 321.7 | 682 ms | **~0 MB delta**; +0.00 MB exe; CPU+GPU checked |
+| 2026-12-28 21:21 | Fix Tab/Indent scroll jump to bottom | 7.44 | 23.5 / 9.4 | 24.2 / 10.3 | 26.0 / 12.0 | 64.9 / 54.8 | 218.3 / 321.7 | 376 ms | **~0 MB delta**; 10 small tabs `23.6 / 9.2 MB`; +0.00 MB exe |
+| 2026-12-28 21:38 | Fix `Shift+Alt+F` menu hijack & char insert | 7.44 | 23.5 / 9.4 | 24.2 / 10.3 | 25.9 / 12.0 | 64.9 / 54.8 | 218.3 / 321.5 | 386 ms | **0.0 MB delta**; +0.00 MB exe; release `Shift+Alt+F` verified |
 
 ---
 
 ## Latest Run Detail
+
+### 2026-12-28 21:38 — Fix `Shift+Alt+F` Win32 Menu Hijack & Editor Insert
+- **Exe size:** `7.44 MB` (`+0.00 MB` vs `7.44 MB`)
+- **Tests:** `cargo test` 66/66, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 34/34, release live `Shift+Alt+F` + `Ctrl+S` PASS on `.rs` file
+- **Real-world log stress test (`scripts/real_file_test.ps1 -Renderers cpu` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=146.0 MB`, `preFind=178.6 MB`, `postFind=179.7 MB`, `findDelta=+1.1 MB`
+- **Results (`scripts/bench.ps1 -Renderers cpu`):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 23.5 | 9.4 | 24.1 | 381 | 0.0 MB |
+| CPU | Folder: project root | 24.7 | 10.3 | 24.7 | 166 | +0.2 MB |
+| CPU | Folder: 5,000 files, flat | 25.9 | 12.0 | 25.9 | 173 | −0.1 MB |
+| CPU | Folder + `src\main.rs` | 24.2 | 10.3 | 24.3 | 402 | 0.0 MB |
+| CPU | 10 small tabs | 23.7 | 9.4 | 24.2 | 404 | +0.1 MB |
+| CPU | 1 MB file | 28.8 | 16.0 | 29.2 | 401 | −0.5 MB |
+| CPU | 10 MB file | 64.9 | 54.8 | 72.1 | 386 | 0.0 MB |
+| CPU | 50 MB file | 218.3 | 321.5 | 376.8 | 593 | 0.0 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.3 | 170.3 | 200.8 | 375 | 0.0 MB |
+
+- **Status:** All R1.1 budgets passing; zero regressions.
+
+---
+
+## Previous Run Detail
+
+### 2026-12-28 21:21 — Fix Tab / Indent / Undo / Format Scroll Jump
+- **Exe size:** `7.44 MB` (`+0.00 MB` vs `7.44 MB`)
+- **Tests:** `cargo test` 66/66, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 34/34, scroll-and-Tab screenshot verified (`tabs.rs` line `85` stays locked at top of viewport)
+- **Real-world log stress test (`scripts/real_file_test.ps1` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=146.0 MB`, `preFind=149.7 MB`, `postFind=151.5 MB`, `findDelta=+1.9 MB`
+  - **GPU:** PASS — `open=339.7 MB`, `preFind=348.4 MB`, `postFind=350.5 MB`, `findDelta=+2.1 MB`
+- **Results (`scripts/bench.ps1` — CPU & GPU renderers):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 23.5 | 9.4 | 24.1 | 370 | −1.0 MB |
+| CPU | Folder: project root | 24.5 | 10.3 | 24.5 | 153 | +0.8 MB |
+| CPU | Folder: 5,000 files, flat | 26.0 | 12.0 | 26.0 | 153 | +0.6 MB |
+| CPU | Folder + `src\main.rs` | 24.2 | 10.3 | 24.3 | 360 | −0.6 MB |
+| CPU | 10 small tabs | 23.6 | 9.2 | 24.3 | 389 | −1.0 MB |
+| CPU | 1 MB file | 29.3 | 15.9 | 29.3 | 370 | +0.6 MB |
+| CPU | 10 MB file | 64.9 | 54.8 | 72.1 | 376 | 0.0 MB |
+| CPU | 50 MB file | 218.3 | 321.7 | 376.7 | 576 | 0.0 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.3 | 170.3 | 200.9 | 465 | +0.4 MB |
+| GPU | Empty window | 218.2 | 253.3 | 218.2 | 141 | 0.0 MB |
+| GPU | Folder: project root | 218.6 | 253.2 | 218.6 | 155 | +0.4 MB |
+| GPU | Folder: 5,000 files, flat | 214.9 | 252.4 | 214.9 | 171 | −4.8 MB |
+| GPU | Folder + `src\main.rs` | 219.1 | 250.8 | 219.1 | 1589 | +0.2 MB |
+| GPU | 10 small tabs | 222.6 | 253.9 | 222.6 | 1496 | +3.9 MB |
+| GPU | 1 MB file | 223.4 | 257.5 | 223.5 | 1696 | +0.1 MB |
+| GPU | 10 MB file | 259.1 | 295.6 | 261.5 | 1804 | −3.9 MB |
+| GPU | 50 MB file | 412.2 | 567.6 | 566.0 | 2200 | −0.3 MB |
+| GPU | `librechatlog.txt` (27.7 MB) | 343.9 | 412.0 | 390.6 | 1804 | +0.2 MB |
+
+- **Status:** All R1.1 budgets passing; zero regressions.
+
+---
+
+## Previous Run Detail
+
+### 2026-12-28 17:08 — Fix Gutter Scroll Repaint (`vendor/iced_graphics/src/text.rs`)
+- **Exe size:** `7.44 MB` (`+0.00 MB` vs `7.44 MB`)
+- **Tests:** `cargo test` 65/65, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 34/34, scroll screenshot verified (`tabs.rs` lines `116–144`)
+- **Real-world log stress test (`scripts/real_file_test.ps1` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=145.9 MB`, `preFind=149.4 MB`, `postFind=151.5 MB`, `findDelta=+2.0 MB`
+  - **GPU:** PASS — `open=339.5 MB`, `preFind=347.6 MB`, `postFind=350.1 MB`, `findDelta=+2.5 MB`
+- **Results (`scripts/bench.ps1` — CPU & GPU renderers):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 24.5 | 10.2 | 24.5 | 604 | −0.1 MB |
+| CPU | Folder: project root | 23.7 | 9.5 | 24.2 | 180 | −1.1 MB |
+| CPU | Folder: 5,000 files, flat | 25.4 | 12.4 | 25.8 | 171 | 0.0 MB |
+| CPU | Folder + `src\main.rs` | 24.8 | 10.3 | 24.8 | 509 | −0.1 MB |
+| CPU | 10 small tabs | 24.6 | 10.1 | 24.6 | 512 | 0.0 MB |
+| CPU | 1 MB file | 28.7 | 16.0 | 29.0 | 497 | −0.1 MB |
+| CPU | 10 MB file | 64.9 | 54.8 | 72.1 | 682 | −0.1 MB |
+| CPU | 50 MB file | 218.3 | 321.7 | 376.7 | 841 | 0.0 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 145.9 | 169.9 | 200.9 | 608 | −0.6 MB |
+| GPU | Empty window | 218.2 | 255.1 | 218.2 | 174 | −0.1 MB |
+| GPU | Folder: project root | 218.2 | 252.6 | 218.2 | 187 | −0.2 MB |
+| GPU | Folder: 5,000 files, flat | 219.7 | 254.7 | 219.7 | 184 | −0.4 MB |
+| GPU | Folder + `src\main.rs` | 218.9 | 252.7 | 218.9 | 2131 | −0.4 MB |
+| GPU | 10 small tabs | 218.7 | 250.4 | 218.7 | 2065 | new baseline |
+| GPU | 1 MB file | 223.3 | 256.8 | 223.3 | 2053 | −0.3 MB |
+| GPU | 10 MB file | 263.0 | 297.0 | 263.0 | 2132 | +3.8 MB |
+| GPU | 50 MB file | 412.5 | 563.9 | 566.2 | 2948 | +0.1 MB |
+| GPU | `librechatlog.txt` (27.7 MB) | 343.7 | 415.2 | 390.1 | 3237 | +3.7 MB |
+
+- **Status:** All R1.1 budgets passing; zero regressions.
+
+---
+
+## Previous Run Detail
 
 ### 2026-12-28 16:52 — `#13` (`[F6.1 / F6.2]`) External Formatter (`Shift+Alt+F`)
 - **Exe size:** `7.44 MB` (`+0.06 MB` vs `7.38 MB`)

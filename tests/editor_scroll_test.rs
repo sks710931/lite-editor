@@ -273,3 +273,34 @@ fn viewport_metrics_track_visible_lines_wrapping_and_selection() {
     assert_eq!(m_multi.cursor_line, 8);
     assert!(m_multi.has_multiline_selection);
 }
+
+#[test]
+fn set_next_scroll_line_preserves_top_line_on_rebuilt_buffer() {
+    let _guard = GLOBAL_EDITOR_LOCK.lock().unwrap();
+    let mut text = String::new();
+    for i in 0..200 {
+        text.push_str(&format!("line {i}\n"));
+    }
+
+    let bounds = Size::new(840.0, 400.0);
+    let mut hl = PlainText;
+    let mut editor = Editor::with_text(&text);
+
+    // Simulate a buffer rebuild (e.g. Indent/Outdent, Undo/Redo, Format) where the
+    // viewport was scrolled to line 82 and the cursor sits on the 2nd visible row (line 83).
+    iced_graphics::text::editor::set_next_scroll_line(Some(81));
+    editor.move_to(Cursor {
+        position: Position {
+            line: 82,
+            column: 4,
+        },
+        selection: None,
+    });
+    update_editor(&mut editor, bounds, &mut hl);
+
+    assert_eq!(
+        editor.buffer().scroll().line,
+        81,
+        "expected viewport top line to stay at 81 instead of scrolling cursor to the bottom"
+    );
+}

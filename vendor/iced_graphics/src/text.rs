@@ -94,9 +94,27 @@ impl Text {
                 .map(|bounds| bounds * *transformation),
             Text::Cached {
                 bounds,
+                align_x,
+                align_y,
                 clip_bounds,
                 ..
-            } => bounds.intersection(clip_bounds),
+            } => {
+                // lite-editor patch: `Text::Cached` anchors `bounds.x`/`bounds.y` at
+                // the alignment edge (e.g. `Right` draws to the left of `bounds.x`).
+                // Shift the damage rect to cover the actual glyphs so damage-tracked
+                // scrolling repaints right-aligned gutter numbers properly.
+                let x = match align_x {
+                    Alignment::Default | Alignment::Left | Alignment::Justified => bounds.x,
+                    Alignment::Center => bounds.x - bounds.width * 0.5,
+                    Alignment::Right => bounds.x - bounds.width,
+                };
+                let y = match align_y {
+                    alignment::Vertical::Top => bounds.y,
+                    alignment::Vertical::Center => bounds.y - bounds.height * 0.5,
+                    alignment::Vertical::Bottom => bounds.y - bounds.height,
+                };
+                Rectangle::new(Point::new(x, y), bounds.size()).intersection(clip_bounds)
+            }
             Text::Raw { raw, .. } => Some(raw.clip_bounds),
         }
     }

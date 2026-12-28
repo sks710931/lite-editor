@@ -11,7 +11,7 @@ use cosmic_text::Edit as _;
 
 use std::borrow::Cow;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::sync::{self, Arc, OnceLock, RwLock};
 
 /// lite-editor patch: configurable visual tab width applied to editor buffers.
@@ -39,6 +39,16 @@ pub fn set_viewport_only_highlight(enabled: bool) {
 
 fn viewport_only_highlight() -> bool {
     VIEWPORT_ONLY_HIGHLIGHT.load(Ordering::Relaxed)
+}
+
+/// lite-editor patch: optional one-shot `scroll.line` override consumed by the next
+/// [`Editor::move_to`] call so rebuilding a buffer (Indent/Outdent, Undo/Redo, Format)
+/// preserves the viewport top line instead of jumping the cursor to the bottom.
+static NEXT_SCROLL_LINE: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// lite-editor patch: preserve `line` as the top scroll line on the next `move_to`.
+pub fn set_next_scroll_line(line: Option<usize>) {
+    NEXT_SCROLL_LINE.store(line.unwrap_or(usize::MAX), Ordering::Relaxed);
 }
 
 /// lite-editor patch: one visible logical line's vertical geometry inside the editor viewport.
@@ -700,22 +710,33 @@ impl editor::Editor for Editor {
             // lite-editor patch: when jumping outside the current viewport, move
             // `scroll.line` directly near the target (roughly centered) so cosmic-text's
             // `shape_until_cursor` does not shape every intermediate line on huge files.
+            // If the caller supplied a preserved top line (after rebuilding the buffer),
+            // apply it directly so the viewport never jumps to put the cursor at the bottom.
             let buffer = buffer_mut_from_editor(&mut internal.editor);
-            let line_h = buffer.metrics().line_height.max(1.0);
-            let view_h = if internal.bounds.height > 0.0 {
-                internal.bounds.height
+            let preserved = NEXT_SCROLL_LINE.swap(usize::MAX, Ordering::Relaxed);
+            if preserved != usize::MAX {
+                buffer.set_scroll(cosmic_text::Scroll {
+                    line: preserved.min(buffer.lines.len().saturating_sub(1)),
+                    vertical: 0.0,
+                    horizontal: 0.0,
+                });
             } else {
-                0.0
-            };
-            if view_h > 0.0 {
-                let visible = (view_h / line_h).ceil().max(1.0) as usize;
-                let scroll = buffer.scroll();
-                if target_line < scroll.line || target_line >= scroll.line.saturating_add(visible) {
-                    buffer.set_scroll(cosmic_text::Scroll {
-                        line: target_line.saturating_sub(visible / 2),
-                        vertical: 0.0,
-                        horizontal: 0.0,
-                    });
+                let line_h = buffer.metrics().line_height.max(1.0);
+                let view_h = if internal.bounds.height > 0.0 {
+                    internal.bounds.height
+                } else {
+                    0.0
+                };
+                if view_h > 0.0 {
+                    let visible = (view_h / line_h).ceil().max(1.0) as usize;
+                    let scroll = buffer.scroll();
+                    if target_line < scroll.line || target_line >= scroll.line.saturating_add(visible) {
+                        buffer.set_scroll(cosmic_text::Scroll {
+                            line: target_line.saturating_sub(visible / 2),
+                            vertical: 0.0,
+                            horizontal: 0.0,
+                        });
+                    }
                 }
             }
         });

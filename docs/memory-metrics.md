@@ -88,7 +88,9 @@ First measurement after adding open folder / open file, with stock iced 0.14:
    allocate `AttrsList` spans for visible lines instead of `0..=last_visible_line`, and prunes
    off-screen shaping after `highlight()`, and publishes a bounded `ViewportMetrics` snapshot
    (visible lines only) during `update()` so the line-number gutter and behind-text current-line
-   highlight stay aligned with zero 1-frame lag and zero per-line widget allocations. Also exposes
+   highlight stay aligned with zero 1-frame lag and zero per-line widget allocations. Also fixes
+   `Text::Cached::visible_bounds()` in `vendor/iced_graphics/src/text.rs` to offset by
+   `align_x`/`align_y` so damage tracking repaints right-aligned gutter numbers on scroll. Also exposes
    `set_default_tab_width` (backed by an `AtomicU16`) so literal `\t`
    characters render at the configured `indent_width` (2, 4, or 8 columns), and updates `move_to`
    to clear selection on `None` and jump `scroll.line` directly (roughly centered) so Go to Line

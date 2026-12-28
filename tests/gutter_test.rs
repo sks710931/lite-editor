@@ -64,3 +64,73 @@ fn format_line_number_is_one_based() {
     assert_eq!(format_line_number(484), "485");
     assert_eq!(format_line_number(366_476), "366477");
 }
+
+#[test]
+fn cached_text_visible_bounds_accounts_for_alignment() {
+    use iced_graphics::core::text::{Alignment, Shaping};
+    use iced_graphics::core::{Color, Font, Pixels, Rectangle, alignment};
+    use iced_graphics::text::Text;
+
+    let clip = Rectangle {
+        x: 0.0,
+        y: 0.0,
+        width: 50.0,
+        height: 100.0,
+    };
+
+    // Right-aligned gutter number anchored at x = 40.0 draws left into [10.0, 40.0].
+    let right = Text::Cached {
+        content: "123".into(),
+        bounds: Rectangle {
+            x: 40.0,
+            y: 20.0,
+            width: 30.0,
+            height: 20.0,
+        },
+        color: Color::WHITE,
+        size: Pixels(14.0),
+        line_height: Pixels(20.0),
+        font: Font::MONOSPACE,
+        align_x: Alignment::Right,
+        align_y: alignment::Vertical::Top,
+        shaping: Shaping::Basic,
+        clip_bounds: clip,
+    };
+    assert_eq!(
+        right.visible_bounds(),
+        Some(Rectangle {
+            x: 10.0,
+            y: 20.0,
+            width: 30.0,
+            height: 20.0,
+        })
+    );
+
+    // Center-aligned text shifts left by half width and up by half height.
+    let center = Text::Cached {
+        content: "hi".into(),
+        bounds: Rectangle {
+            x: 25.0,
+            y: 30.0,
+            width: 20.0,
+            height: 10.0,
+        },
+        color: Color::WHITE,
+        size: Pixels(14.0),
+        line_height: Pixels(10.0),
+        font: Font::MONOSPACE,
+        align_x: Alignment::Center,
+        align_y: alignment::Vertical::Center,
+        shaping: Shaping::Basic,
+        clip_bounds: clip,
+    };
+    assert_eq!(
+        center.visible_bounds(),
+        Some(Rectangle {
+            x: 15.0,
+            y: 25.0,
+            width: 20.0,
+            height: 10.0,
+        })
+    );
+}

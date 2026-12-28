@@ -15,7 +15,7 @@ regex-lite = "0.1.9"
 rfd = "0.18.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 opt-level = 3
@@ -30,6 +30,8 @@ strip = true
 #                   handle pruned/unshaped lines in selection() and highlight() without panicking;
 #                   expose set_viewport_only_highlight so stateless highlighters stay O(viewport);
 #                   publish viewport-only VisibleLine metrics for line-number gutter & active line;
+#                   fix Text::Cached::visible_bounds() for Right/Center alignment damage tracking;
+#                   expose set_next_scroll_line to preserve viewport top line across buffer rebuilds;
 #                   expose set_default_tab_width for configurable visual tab stops;
 #                   clear selection on None and jump scroll.line directly in move_to.
 #  - cosmic-text:   pruning really frees a line's caches instead of keeping them for reuse.

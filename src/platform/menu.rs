@@ -57,6 +57,7 @@ pub fn install(hwnd: isize) -> Result<(), String> {
 
     // SAFETY: `hwnd` is the live iced window, and we are on its UI thread.
     unsafe { menu.init_for_hwnd_with_theme(hwnd, MenuTheme::Dark) }.map_err(|e| e.to_string())?;
+    install_alt_shift_filter(hwnd);
 
     let enabled = items.keys().map(|c| (*c, true)).collect();
     let native_ids = native_ids(hwnd);
@@ -185,4 +186,46 @@ fn accelerator(s: Shortcut) -> Option<Accelerator> {
         },
     };
     Some(Accelerator::new(mods, code))
+}
+
+/// Prevent `Shift+Alt+<key>` shortcuts (such as `Shift+Alt+F` for Format Document) from
+/// being hijacked by Win32 menu mnemonics (`&File`, `&Edit`, `&About`), while leaving
+/// plain `Alt+<key>` mnemonics intact.
+fn install_alt_shift_filter(hwnd: isize) {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
+    use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SC_KEYMENU, WM_SYSCOMMAND};
+
+    const SUBCLASS_ID: usize = 0x4C45_0001;
+
+    unsafe extern "system" fn subclass_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _uid_subclass: usize,
+        _dw_ref_data: usize,
+    ) -> LRESULT {
+        // SAFETY: `GetKeyState` and `DefSubclassProc` are called on the window's UI thread
+        // for messages dispatched to this live subclassed HWND.
+        unsafe {
+            // Let `WM_SYSCHAR` pass through to `winit`'s `key_event_builder` so it emits
+            // the `Shift+Alt+<key>` keyboard event, then cancel the resulting `SC_KEYMENU`
+            // system command so Win32 does not open the `&File`/`&Edit`/`&About` menu bar.
+            if msg == WM_SYSCOMMAND && (wparam & 0xFFF0) == SC_KEYMENU as usize {
+                let shift_down = (GetKeyState(i32::from(VK_SHIFT)) as u16 & 0x8000) != 0;
+                if shift_down {
+                    return 0;
+                }
+            }
+            DefSubclassProc(hwnd, msg, wparam, lparam)
+        }
+    }
+
+    // SAFETY: `hwnd` is the live top-level window on the UI thread; `subclass_proc` has
+    // static lifetime and chains cleanly via `DefSubclassProc`.
+    unsafe {
+        let _ = SetWindowSubclass(hwnd as HWND, Some(subclass_proc), SUBCLASS_ID, 0);
+    }
 }

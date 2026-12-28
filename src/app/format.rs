@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use iced::Task;
 use iced::widget::text_editor::{self, Cursor, Edit, Position};
+use iced_graphics::text::editor as gfx_editor;
 
 use super::tabs::InactiveBuffer;
 use super::{Editor, Message};
@@ -156,7 +157,12 @@ impl Editor {
 
     fn replace_tab_buffer(&mut self, idx: usize, text: String, cursor: Cursor) {
         if idx == self.active {
+            let top_line = gfx_editor::last_viewport_metrics()
+                .visible_lines
+                .first()
+                .map(|v| v.line);
             self.content = text_editor::Content::with_text(&text);
+            gfx_editor::set_next_scroll_line(top_line);
             self.content.move_to(cursor);
             return;
         }

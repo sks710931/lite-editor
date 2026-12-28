@@ -11,7 +11,7 @@ use super::search_highlighter::SearchHighlighter;
 use super::tab_bar;
 use crate::app::goto::{EDITOR_INPUT_ID, GOTO_INPUT_ID};
 use crate::app::{Editor, Message};
-use crate::core::commands::Command;
+use crate::core::commands::{self, Command};
 use crate::core::goto;
 use crate::core::gutter as gutter_core;
 
@@ -110,17 +110,27 @@ fn goto_bar(editor: &Editor) -> Element<'_, Message> {
 }
 
 fn key_binding(key_press: text_editor::KeyPress) -> Option<text_editor::Binding<Message>> {
-    if matches!(key_press.status, text_editor::Status::Focused { .. })
-        && let keyboard::Key::Named(key::Named::Tab) = key_press.key.as_ref()
-        && !key_press.modifiers.control()
-        && !key_press.modifiers.alt()
-    {
-        let cmd = if key_press.modifiers.shift() {
-            Command::Unindent
-        } else {
-            Command::Indent
-        };
-        return Some(text_editor::Binding::Custom(Message::Command(cmd)));
+    if matches!(key_press.status, text_editor::Status::Focused { .. }) {
+        if let keyboard::Key::Named(key::Named::Tab) = key_press.key.as_ref()
+            && !key_press.modifiers.control()
+            && !key_press.modifiers.alt()
+        {
+            let cmd = if key_press.modifiers.shift() {
+                Command::Unindent
+            } else {
+                Command::Indent
+            };
+            return Some(text_editor::Binding::Custom(Message::Command(cmd)));
+        }
+        // Intercept Alt / Shift+Alt shortcuts (e.g. Shift+Alt+F for Format Document)
+        // before iced's default handler inserts the WM_SYSCHAR character into the buffer.
+        if key_press.modifiers.alt()
+            && !key_press.modifiers.control()
+            && let Some(c) = key_press.key.to_latin(key_press.physical_key)
+            && let Some(cmd) = commands::match_key(c, false, key_press.modifiers.shift(), true)
+        {
+            return Some(text_editor::Binding::Custom(Message::Command(cmd)));
+        }
     }
     text_editor::Binding::from_key_press(key_press)
 }
