@@ -142,11 +142,14 @@ top-level modules under `src/` (e.g., `src/syntax/`, `src/lsp/`, `src/git/`, `sr
 ### Workflow Guardrails
 - Do **not** install new system software without explicit user permission.
 - Do **not** run `git commit` or modify git history unless the user explicitly asks.
-- **Mandatory post-task memory benchmark:** After **every coding task completion**, build
+- **Mandatory post-task memory benchmark & real-file testing:** After **every coding task completion**, build
   the release binary (`cargo build --release`), run the memory benchmark
   (`powershell -File scripts/bench.ps1 -Renderers cpu`, plus `scripts/bench.ps1` for both
-  renderers when touching rendering/dependencies, and `scripts/menu_test.ps1` for UI changes),
-  and record the timestamped results, binary size, and delta against the previous entry in
+  renderers when touching rendering/dependencies; `scripts/bench.ps1` automatically includes
+  [testdata/librechatlog.txt](testdata/librechatlog.txt) when present), run the real-world log
+  regression test (`powershell -File scripts/real_file_test.ps1 -Renderers cpu`, or both renderers
+  when touching rendering/editor/dependencies), and run `scripts/menu_test.ps1` for UI changes.
+  Record the timestamped results, binary size, and delta against the previous entry in
   [docs/benchmarks.md](docs/benchmarks.md). Flag any regression exceeding 10 % or an R1.1
   hard limit before closing the task.
 

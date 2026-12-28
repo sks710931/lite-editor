@@ -32,10 +32,73 @@ Chronological memory and startup benchmark log tracked after every completed cod
 | 2026-12-28 03:16 | `#7` & `#6`: Indent settings, auto-indent, Tab/Shift+Tab | 7.18 | 23.3 / 9.3 | 23.9 / 10.2 | 25.0 / 12.0 | 64.7 / 54.7 | 218.2 / 321.7 | 583 ms | **~0 MB delta**; +0.02 MB exe; CPU+GPU checked |
 | 2026-12-28 04:12 | `#5`: Go to Line (`Ctrl+G`) + O(viewport) jump patch | 7.24 | 23.4 / 9.3 | 24.0 / 10.2 | 26.2 / 12.2 | 64.8 / 54.8 | 218.3 / 321.7 | 723 ms | **~0 MB delta**; +0.06 MB exe (`text_input`); CPU+GPU checked |
 | 2026-12-28 04:28 | `#3` & `#4`: Find/Replace (`regex-lite`) + highlight | 7.34 | 23.3 / 10.1 | 24.0 / 10.2 | 25.3 / 11.5 | 65.0 / 55.0 | 218.3 / 321.8 | 513 ms | **~0 MB delta**; +0.10 MB exe (`regex-lite`); CPU+GPU checked |
+| 2026-12-28 04:57 | Fix scroll crash on pruned line layouts | 7.34 | 23.4 / 9.3 | 24.7 / 10.3 | 25.3 / 11.5 | 64.9 / 54.8 | 218.2 / 321.6 | 482 ms | **~0 MB delta**; +0.00 MB exe; CPU+GPU checked |
+| 2026-12-28 05:09 | Viewport-only Find highlighting + `librechatlog.txt` bench | 7.34 | 24.4 / 10.1 | 24.7 / 10.3 | 25.9 / 11.9 | 64.8 / 54.7 | 218.2 / 321.6 | 493 ms | **Find+scroll: +693 → +1.6 MB**; `librechatlog.txt` 145.8 MB CPU / 339.2 MB GPU |
 
 ---
 
 ## Latest Run Detail
+
+### 2026-12-28 05:09 — Viewport-Only Highlighting & `librechatlog.txt` Benchmark Integration
+- **Exe size:** `7.34 MB` (`+0.00 MB` vs `7.34 MB`)
+- **Tests:** `cargo test` 46/46, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 28/28 (23 commands)
+- **Real-world log stress test (`scripts/real_file_test.ps1` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=145.7 MB`, `preFind=149.4 MB`, `postFind=151.0 MB`, **`findDelta=+1.6 MB`** (down from `+693.3 MB`)
+  - **GPU:** PASS — `open=339.5 MB`, `preFind=348.1 MB`, `postFind=349.8 MB`, **`findDelta=+1.6 MB`**
+- **Results (`scripts/bench.ps1` — CPU & GPU renderers):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 24.4 | 10.1 | 24.4 | 524 | +1.0 MB |
+| CPU | Folder: project root | 23.6 | 9.5 | 24.4 | 199 | 0.0 MB |
+| CPU | Folder: 5,000 files, flat | 25.9 | 11.9 | 25.9 | 171 | +0.6 MB |
+| CPU | Folder + `src\main.rs` | 24.7 | 10.3 | 24.7 | 386 | 0.0 MB |
+| CPU | 1 MB file | 28.5 | 15.9 | 28.7 | 372 | 0.0 MB |
+| CPU | 10 MB file | 64.8 | 54.7 | 72.0 | 493 | −0.1 MB |
+| CPU | 50 MB file | 218.2 | 321.6 | 376.5 | 730 | 0.0 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 145.8 | 169.9 | 200.8 | 586 | new baseline |
+| GPU | Empty window | 218.0 | 254.4 | 218.0 | 156 | −0.3 MB |
+| GPU | Folder: project root | 217.9 | 253.6 | 217.9 | 235 | −0.6 MB |
+| GPU | Folder: 5,000 files, flat | 219.6 | 256.5 | 219.6 | 205 | +0.1 MB |
+| GPU | Folder + `src\main.rs` | 218.9 | 251.4 | 218.9 | 1596 | −0.5 MB |
+| GPU | 1 MB file | 223.3 | 257.3 | 223.3 | 1920 | 0.0 MB |
+| GPU | 10 MB file | 258.7 | 296.9 | 261.1 | 1857 | −0.5 MB |
+| GPU | 50 MB file | 412.3 | 562.4 | 566.0 | 2277 | −0.1 MB |
+| GPU | `librechatlog.txt` (27.7 MB) | 339.2 | 414.0 | 390.2 | 2020 | new baseline |
+
+- **Status:** All R1.1 budgets passing; no regressions.
+
+---
+
+## Previous Run Detail
+
+### 2026-12-28 04:57 — Fix Scroll Crash on Pruned Line Layouts (`vendor/iced_graphics`)
+- **Exe size:** `7.34 MB` (`+0.00 MB` vs `7.34 MB`)
+- **Tests:** `cargo test` 45/45, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 28/28 (23 commands), GUI repro on `testdata/librechatlog.txt` PASS (CPU & GPU, empty stderr)
+- **Results (`scripts/bench.ps1` — CPU & GPU renderers):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 23.4 | 9.3 | 24.3 | 479 | +0.1 MB |
+| CPU | Folder: project root | 23.6 | 9.5 | 24.3 | 185 | 0.0 MB |
+| CPU | Folder: 5,000 files, flat | 25.3 | 11.5 | 25.6 | 172 | 0.0 MB |
+| CPU | Folder + `src\main.rs` | 24.7 | 10.3 | 24.7 | 374 | +0.7 MB |
+| CPU | 1 MB file | 28.5 | 15.9 | 29.0 | 387 | −0.7 MB |
+| CPU | 10 MB file | 64.9 | 54.8 | 72.0 | 482 | −0.1 MB |
+| CPU | 50 MB file | 218.2 | 321.6 | 376.6 | 826 | −0.1 MB |
+| GPU | Empty window | 218.3 | 255.0 | 218.3 | 155 | +0.4 MB |
+| GPU | Folder: project root | 218.5 | 253.8 | 218.5 | 158 | +0.4 MB |
+| GPU | Folder: 5,000 files, flat | 219.5 | 255.7 | 219.5 | 156 | +4.9 MB |
+| GPU | Folder + `src\main.rs` | 219.4 | 254.6 | 219.4 | 1708 | +0.7 MB |
+| GPU | 1 MB file | 223.3 | 256.2 | 223.3 | 1676 | −0.6 MB |
+| GPU | 10 MB file | 259.2 | 295.3 | 261.5 | 1679 | +0.5 MB |
+| GPU | 50 MB file | 412.4 | 563.9 | 565.9 | 1895 | +0.1 MB |
+
+- **Status:** All R1.1 budgets passing; no regressions. (Note: during the `librechatlog.txt` GUI repro, WS rose from 146 MB on open to ~766 MB CPU / ~931 MB GPU after scrolling, emoji lines, Go to Line, selection, and `Ctrl+F "error"` — worth investigating separately.)
+
+---
+
+## Previous Run Detail
 
 ### 2026-12-28 04:28 — `#3` (`[F3.1]`) & `#4` (`[F3.2]`) Find & Replace
 - **Exe size:** `7.34 MB` (`+0.10 MB` vs `7.24 MB`, adds pure-Rust `regex-lite`)

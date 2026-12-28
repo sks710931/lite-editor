@@ -8,3 +8,6 @@
 *.png
 *.log
 *.lite-tmp
+
+# Local large test fixtures (e.g. librechatlog.txt)
+/testdata/

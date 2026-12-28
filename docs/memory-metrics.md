@@ -82,7 +82,12 @@ First measurement after adding open folder / open file, with stock iced 0.14:
 2. **iced_graphics patch** (`vendor/iced_graphics/src/text/editor.rs`): the stock editor called
    cosmic-text's `set_text` on a buffer with no height, which shapes every line of the file
    (~25 KB per line). The buffer now gets a zero height first, and `update` prunes lines outside
-   the view. Also exposes `set_default_tab_width` (backed by an `AtomicU16`) so literal `\t`
+   the view. `selection()` and `highlight()` now handle pruned/unshaped off-screen lines cleanly
+   instead of panicking when the cursor or viewport scrolls past pruned lines. Also exposes
+   `set_viewport_only_highlight(true)` so stateless highlighters (Find matches) only scan and
+   allocate `AttrsList` spans for visible lines instead of `0..=last_visible_line`, and prunes
+   off-screen shaping after `highlight()`. Also exposes
+   `set_default_tab_width` (backed by an `AtomicU16`) so literal `\t`
    characters render at the configured `indent_width` (2, 4, or 8 columns), and updates `move_to`
    to clear selection on `None` and jump `scroll.line` directly (roughly centered) so Go to Line
    never shapes intermediate lines on large files.

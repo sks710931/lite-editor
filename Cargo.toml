@@ -27,6 +27,8 @@ strip = true
 # Memory & editor patches (search for "lite-editor patch"). Stock iced/cosmic-text shapes
 # every line of a file and keeps the result (~25 KB RAM per line, 3 GB for a 10 MB file).
 #  - iced_graphics: don't shape the whole document on open; prune lines outside the view;
+#                   handle pruned/unshaped lines in selection() and highlight() without panicking;
+#                   expose set_viewport_only_highlight so stateless highlighters stay O(viewport);
 #                   expose set_default_tab_width for configurable visual tab stops;
 #                   clear selection on None and jump scroll.line directly in move_to.
 #  - cosmic-text:   pruning really frees a line's caches instead of keeping them for reuse.

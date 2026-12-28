@@ -11,7 +11,7 @@ use cosmic_text::Edit as _;
 
 use std::borrow::Cow;
 use std::fmt;
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{self, Arc, RwLock};
 
 /// lite-editor patch: configurable visual tab width applied to editor buffers.
@@ -25,6 +25,20 @@ pub fn set_default_tab_width(tab_width: u16) {
 
 fn default_tab_width() -> u16 {
     DEFAULT_TAB_WIDTH.load(Ordering::Relaxed).max(1)
+}
+
+/// lite-editor patch: when true, `highlight()` only visits visible lines
+/// (`scroll.line..=last_visible_line`) so stateless highlighters never allocate
+/// `AttrsList` spans across off-screen lines on large files.
+static VIEWPORT_ONLY_HIGHLIGHT: AtomicBool = AtomicBool::new(false);
+
+/// lite-editor patch: enable or disable viewport-only highlighting in [`Editor::highlight`].
+pub fn set_viewport_only_highlight(enabled: bool) {
+    VIEWPORT_ONLY_HIGHLIGHT.store(enabled, Ordering::Relaxed);
+}
+
+fn viewport_only_highlight() -> bool {
+    VIEWPORT_ONLY_HIGHLIGHT.load(Ordering::Relaxed)
 }
 
 /// A multi-line text editor.
@@ -219,13 +233,21 @@ impl editor::Editor for Editor {
                 let visual_lines_offset =
                     visual_lines_offset(cursor.line, buffer);
 
-                let line = buffer
+                // lite-editor patch: off-screen cursor lines are pruned to keep memory
+                // viewport-proportional, so their layout may be `None` when scrolled away.
+                let Some(layout) = buffer
                     .lines
                     .get(cursor.line)
-                    .expect("Cursor line should be present");
+                    .and_then(|line| line.layout_opt())
+                else {
+                    let y = if cursor.line < buffer.scroll().line {
+                        -line_height
+                    } else {
+                        internal.bounds.height + line_height
+                    };
 
-                let layout =
-                    line.layout_opt().expect("Line layout should be cached");
+                    return Selection::Caret(Point::new(0.0, y));
+                };
 
                 let mut lines = layout.iter().enumerate();
 
@@ -703,28 +725,45 @@ impl editor::Editor for Editor {
         let mut window = (internal.bounds.height / buffer.metrics().line_height)
             .ceil() as i32;
 
-        let last_visible_line = buffer.lines[scroll.line..]
-            .iter()
-            .enumerate()
-            .find_map(|(i, line)| {
-                let visible_lines = line
-                    .layout_opt()
-                    .as_ref()
-                    .expect("Line layout should be cached")
-                    .len() as i32;
+        // lite-editor patch: stop cleanly if a visible line is unshaped/pruned or
+        // `scroll.line` is past the end of the buffer.
+        let Some(visible_slice) = buffer.lines.get(scroll.line..) else {
+            return;
+        };
 
-                if window > visible_lines {
-                    window -= visible_lines;
-                    None
-                } else {
-                    Some(scroll.line + i)
-                }
-            })
-            .unwrap_or(buffer.lines.len().saturating_sub(1));
+        let mut last_visible_line = scroll.line;
+        let mut found_any = false;
+
+        for (i, line) in visible_slice.iter().enumerate() {
+            let Some(layout) = line.layout_opt() else {
+                break;
+            };
+
+            let visible_lines = layout.len() as i32;
+            last_visible_line = scroll.line + i;
+            found_any = true;
+
+            if window > visible_lines {
+                window -= visible_lines;
+            } else {
+                break;
+            }
+        }
+
+        if !found_any {
+            return;
+        }
 
         let current_line = highlighter.current_line();
+        // lite-editor patch: avoid scanning/allocating AttrsList spans on off-screen lines
+        // before `scroll.line` when viewport-only highlighting is enabled.
+        let start_line = if viewport_only_highlight() {
+            current_line.max(scroll.line)
+        } else {
+            current_line
+        };
 
-        if current_line > last_visible_line {
+        if start_line > last_visible_line {
             return;
         }
 
@@ -740,7 +779,7 @@ impl editor::Editor for Editor {
         let attributes = text::to_attributes(font);
 
         for line in &mut buffer_mut_from_editor(&mut internal.editor).lines
-            [current_line..=last_visible_line]
+            [start_line..=last_visible_line]
         {
             let mut list = cosmic_text::AttrsList::new(&attributes);
 
@@ -765,7 +804,8 @@ impl editor::Editor for Editor {
             let _ = line.set_attrs_list(list);
         }
 
-        internal.editor.shape_as_needed(font_system.raw(), false);
+        // lite-editor patch: prune shaping outside the viewport after highlighting too.
+        internal.editor.shape_as_needed(font_system.raw(), true);
 
         self.0 = Some(Arc::new(internal));
     }

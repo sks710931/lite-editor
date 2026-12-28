@@ -25,6 +25,8 @@ use crate::ui;
 /// Launch the iced application window.
 pub fn run(settings: Settings, active_renderer: Renderer, paths: Vec<PathBuf>) -> iced::Result {
     iced_graphics::text::editor::set_default_tab_width(u16::from(settings.indent_width));
+    // Search highlighting is stateless; restrict `highlight()` to the visible viewport.
+    iced_graphics::text::editor::set_viewport_only_highlight(true);
     iced::application(
         move || Editor::new(settings.clone(), active_renderer, paths.clone()),
         Editor::update,
