@@ -71,6 +71,11 @@ impl Default for History {
 }
 
 impl History {
+    /// Current document state revision id.
+    pub fn revision(&self) -> u64 {
+        self.current_id
+    }
+
     pub fn is_modified(&self) -> bool {
         self.current_id != self.saved_id
     }

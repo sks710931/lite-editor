@@ -166,6 +166,7 @@ impl Editor {
                     Task::none()
                 }
             },
+            Message::Formatted(tab_id, rev, result) => self.handle_formatted(tab_id, rev, result),
             Message::ToggleLineEnding => {
                 let doc = &mut self.active_tab_mut().doc;
                 doc.line_ending = doc.line_ending.toggled();

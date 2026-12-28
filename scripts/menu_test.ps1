@@ -92,7 +92,7 @@ function Clip { [System.Windows.Forms.Clipboard]::GetText() -replace "`r`n", "`n
 
 Check "menu bar attached" ($bar -ne [IntPtr]::Zero)
 Check "menus File/Edit/About" (($listing -join "|") -match '&File.*&Edit.*&About')
-Check "25 commands in menus" ($ids.Count -eq 25) $ids.Count
+Check "26 commands in menus" ($ids.Count -eq 26) $ids.Count
 Check "Undo grayed at start" (Grayed "Undo")
 Check "Next Tab grayed with 1 tab" (Grayed "Next Tab")
 Check "title shows file and folder" ((Title) -eq "sample.txt $Dash lite-editor-ui-test $Dash Lite Editor") (Title)
@@ -136,6 +136,8 @@ Check "Indent Line indents selected lines" ($indented -match "^[ \t]+alpha\r\n[ 
 Cmd "Outdent Line"; Cmd "Save"; Start-Sleep -Milliseconds 500
 $outdented = [IO.File]::ReadAllText($file)
 Check "Outdent Line restores selected lines" ($outdented -eq "alpha`r`nbeta`r`n") ($outdented -replace "`r`n", '\n')
+Cmd "Format Document"
+Check "Format Document on plain text keeps file clean" (-not (Title).StartsWith($B)) (Title)
 Cmd "Select All"; Cmd "Cut"; Cmd "Save"; Start-Sleep -Milliseconds 500
 
 # About menu

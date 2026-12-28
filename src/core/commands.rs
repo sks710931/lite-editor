@@ -22,6 +22,7 @@ pub enum Command {
     Paste,
     Indent,
     Unindent,
+    FormatDocument,
     SelectAll,
     GoToLine,
     Find,
@@ -99,6 +100,7 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
             None,
             Some(Command::Indent),
             Some(Command::Unindent),
+            Some(Command::FormatDocument),
             None,
             Some(Command::SelectAll),
             None,
@@ -117,7 +119,7 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
 ];
 
 impl Command {
-    pub const ALL: [Command; 25] = [
+    pub const ALL: [Command; 26] = [
         Command::NewFile,
         Command::OpenFile,
         Command::OpenFolder,
@@ -135,6 +137,7 @@ impl Command {
         Command::Paste,
         Command::Indent,
         Command::Unindent,
+        Command::FormatDocument,
         Command::SelectAll,
         Command::Find,
         Command::Replace,
@@ -165,6 +168,7 @@ impl Command {
             Command::Paste => "edit.paste",
             Command::Indent => "edit.indent",
             Command::Unindent => "edit.unindent",
+            Command::FormatDocument => "edit.format_document",
             Command::SelectAll => "edit.select_all",
             Command::GoToLine => "edit.goto_line",
             Command::Find => "edit.find",
@@ -200,6 +204,7 @@ impl Command {
             Command::Paste => "&Paste",
             Command::Indent => "&Indent Line",
             Command::Unindent => "&Outdent Line",
+            Command::FormatDocument => "Format &Document",
             Command::SelectAll => "Select &All",
             Command::GoToLine => "&Go to Line...",
             Command::Find => "&Find...",
@@ -258,6 +263,12 @@ impl Command {
                 shift: true,
                 alt: false,
                 key: Key::Tab,
+            }),
+            Command::FormatDocument => Some(Shortcut {
+                ctrl: false,
+                shift: true,
+                alt: true,
+                key: Key::Char('f'),
             }),
             Command::SelectAll => ctrl('a'),
             Command::GoToLine => ctrl('g'),

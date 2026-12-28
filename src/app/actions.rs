@@ -100,6 +100,7 @@ impl Editor {
                 self.apply_indent(false);
                 Task::none()
             }
+            Command::FormatDocument => self.format_document(),
             Command::SelectAll => {
                 self.active_tab_mut().history.observe(&Action::SelectAll);
                 self.content.perform(Action::SelectAll);

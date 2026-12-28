@@ -2,6 +2,7 @@
 
 pub mod cli;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -10,6 +11,12 @@ use serde::{Deserialize, Deserializer, Serialize};
 pub const DEFAULT_INDENT_WIDTH: u8 = 4;
 /// Allowed indentation widths.
 pub const ALLOWED_INDENT_WIDTHS: [u8; 3] = [2, 4, 8];
+/// Default external formatter timeout in milliseconds.
+pub const DEFAULT_FORMAT_TIMEOUT_MS: u64 = 5_000;
+/// Minimum allowed formatter timeout in milliseconds.
+pub const MIN_FORMAT_TIMEOUT_MS: u64 = 500;
+/// Maximum allowed formatter timeout in milliseconds.
+pub const MAX_FORMAT_TIMEOUT_MS: u64 = 60_000;
 
 /// Rendering backend used by iced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -71,12 +78,29 @@ pub fn normalize_indent_width(width: u8) -> u8 {
     }
 }
 
+/// Clamp a formatter timeout to `[MIN_FORMAT_TIMEOUT_MS, MAX_FORMAT_TIMEOUT_MS]`.
+pub fn normalize_format_timeout_ms(ms: u64) -> u64 {
+    ms.clamp(MIN_FORMAT_TIMEOUT_MS, MAX_FORMAT_TIMEOUT_MS)
+}
+
+/// Per-language external formatter command override stored in `settings.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FormatterConfig {
+    pub program: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
 fn default_true() -> bool {
     true
 }
 
 fn default_indent_width() -> u8 {
     DEFAULT_INDENT_WIDTH
+}
+
+fn default_format_timeout_ms() -> u64 {
+    DEFAULT_FORMAT_TIMEOUT_MS
 }
 
 fn deserialize_indent_width<'de, D>(deserializer: D) -> Result<u8, D::Error>
@@ -88,6 +112,16 @@ where
         .and_then(|v| u8::try_from(v).ok())
         .unwrap_or(DEFAULT_INDENT_WIDTH);
     Ok(normalize_indent_width(width))
+}
+
+fn deserialize_format_timeout_ms<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw = Option::<u64>::deserialize(deserializer)?;
+    Ok(normalize_format_timeout_ms(
+        raw.unwrap_or(DEFAULT_FORMAT_TIMEOUT_MS),
+    ))
 }
 
 /// User-configurable editor settings.
@@ -110,6 +144,15 @@ pub struct Settings {
     /// When `true`, subtly highlight the active cursor line behind the text.
     #[serde(default = "default_true")]
     pub highlight_current_line: bool,
+    /// Timeout for external formatter commands in milliseconds.
+    #[serde(
+        default = "default_format_timeout_ms",
+        deserialize_with = "deserialize_format_timeout_ms"
+    )]
+    pub format_timeout_ms: u64,
+    /// Optional per-language external formatter overrides (keyed by lowercase language name).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub formatters: BTreeMap<String, FormatterConfig>,
 }
 
 impl Default for Settings {
@@ -120,6 +163,8 @@ impl Default for Settings {
             indent_width: DEFAULT_INDENT_WIDTH,
             show_line_numbers: true,
             highlight_current_line: true,
+            format_timeout_ms: DEFAULT_FORMAT_TIMEOUT_MS,
+            formatters: BTreeMap::new(),
         }
     }
 }
@@ -145,6 +190,7 @@ impl Settings {
             .and_then(|s| serde_json::from_str(&s).ok())
             .map(|mut s: Self| {
                 s.indent_width = normalize_indent_width(s.indent_width);
+                s.format_timeout_ms = normalize_format_timeout_ms(s.format_timeout_ms);
                 s
             })
             .unwrap_or_default()

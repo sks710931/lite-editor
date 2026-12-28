@@ -2,6 +2,7 @@
 
 mod actions;
 pub(crate) mod find;
+mod format;
 pub(crate) mod goto;
 pub(crate) mod tabs;
 mod update;
@@ -105,6 +106,7 @@ pub enum Message {
     TreeOpen(PathBuf),
     FileLoaded(Result<LoadedFile, String>),
     Saved(TabId, Result<(PathBuf, u64), String>, u64, LineEnding),
+    Formatted(TabId, u64, Result<String, String>),
     ToggleLineEnding,
     ToggleIndentMode,
     GotoChanged(String),

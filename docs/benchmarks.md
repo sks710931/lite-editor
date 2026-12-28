@@ -36,10 +36,36 @@ Chronological memory and startup benchmark log tracked after every completed cod
 | 2026-12-28 05:09 | Viewport-only Find highlighting + `librechatlog.txt` bench | 7.34 | 24.4 / 10.1 | 24.7 / 10.3 | 25.9 / 11.9 | 64.8 / 54.7 | 218.2 / 321.6 | 493 ms | **Find+scroll: +693 → +1.6 MB**; `librechatlog.txt` 145.8 MB CPU / 339.2 MB GPU |
 | 2026-12-28 14:22 | `#2` & `#10`: Line numbers gutter + Current-line highlight | 7.35 | 24.5 / 10.2 | 25.0 / 10.7 | 25.3 / 12.0 | 64.8 / 54.8 | 218.2 / 321.6 | 373 ms | **~0 MB delta**; +0.01 MB exe; `librechatlog.txt` 146.1 MB CPU (`findDelta +1.6 MB`) |
 | 2026-12-28 15:04 | `#1`: Multi-tab support, dehydration & shared undo budget | 7.38 | 23.6 / 9.4 | 25.1 / 10.6 | 26.0 / 12.0 | 65.2 / 55.1 | 218.6 / 321.8 | 388 ms | **~0 MB delta**; **10 small tabs: 23.8 / 10.1 MB (~0.08 MB/tab)**; +0.03 MB exe |
+| 2026-12-28 16:52 | `#13`: External formatter (`Shift+Alt+F`) | 7.44 | 24.6 / 10.1 | 24.9 / 10.3 | 25.4 / 11.2 | 65.0 / 54.7 | 218.3 / 321.4 | 484 ms | **~0 MB delta**; **10 small tabs: 24.6 / 10.2 MB**; +0.06 MB exe |
 
 ---
 
 ## Latest Run Detail
+
+### 2026-12-28 16:52 — `#13` (`[F6.1 / F6.2]`) External Formatter (`Shift+Alt+F`)
+- **Exe size:** `7.44 MB` (`+0.06 MB` vs `7.38 MB`)
+- **Tests:** `cargo test` 64/64, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 34/34 (26 commands)
+- **Real-world log stress test (`scripts/real_file_test.ps1 -Renderers cpu` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=146.0 MB`, `preFind=149.6 MB`, `postFind=151.4 MB`, `findDelta=+1.9 MB`
+- **Results (`scripts/bench.ps1 -Renderers cpu`):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 24.6 | 10.1 | 24.6 | 363 | +1.0 MB |
+| CPU | Folder: project root | 24.8 | 10.2 | 24.8 | 136 | +1.0 MB |
+| CPU | Folder: 5,000 files, flat | 25.4 | 11.2 | 26.0 | 142 | −0.6 MB |
+| CPU | Folder + `src\main.rs` | 24.9 | 10.3 | 24.9 | 476 | −0.2 MB |
+| CPU | 10 small tabs | 24.6 | 10.2 | 24.6 | 511 | +0.8 MB |
+| CPU | 1 MB file | 28.8 | 15.9 | 29.3 | 483 | −0.5 MB |
+| CPU | 10 MB file | 65.0 | 54.7 | 72.2 | 484 | −0.2 MB |
+| CPU | 50 MB file | 218.3 | 321.4 | 376.8 | 700 | −0.3 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.5 | 170.4 | 201.0 | 575 | +0.4 MB |
+
+- **Status:** All R1.1 budgets passing; zero regressions (on-demand child process leaves zero resident memory after formatting).
+
+---
+
+## Previous Run Detail
 
 ### 2026-12-28 15:04 — `#1` (`[F4.2]`) Tabs for Multiple Open Files
 - **Exe size:** `7.38 MB` (`+0.03 MB` vs `7.35 MB`)

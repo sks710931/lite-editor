@@ -27,6 +27,7 @@ pub(crate) struct Tab {
     pub doc: Document,
     pub history: History,
     pub last_used: u64,
+    pub formatting: bool,
     pub inactive: Option<InactiveBuffer>,
 }
 
@@ -37,6 +38,7 @@ impl Tab {
             doc: Document::default(),
             history: History::default(),
             last_used,
+            formatting: false,
             inactive: None,
         }
     }

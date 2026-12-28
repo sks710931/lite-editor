@@ -32,6 +32,10 @@ fn key_matching() {
     assert_eq!(match_key('s', true, true, false), Some(Command::SaveAs));
     assert_eq!(match_key('z', true, true, false), Some(Command::Redo));
     assert_eq!(match_key('z', true, false, false), Some(Command::Undo));
+    assert_eq!(
+        match_key('f', false, true, true),
+        Some(Command::FormatDocument)
+    );
     assert_eq!(match_key('o', false, false, false), None);
     assert_eq!(match_key('q', true, false, false), None);
 }
@@ -55,5 +59,6 @@ fn shortcuts_dialog_lists_menus_and_key_bindings() {
     assert!(text.contains("Ctrl+Shift+O"));
     assert!(text.contains("Ctrl+Tab"));
     assert!(text.contains("Ctrl+Shift+Tab"));
+    assert!(text.contains("Shift+Alt+F"));
     assert!(text.contains("Ctrl+Shift+Z"));
 }

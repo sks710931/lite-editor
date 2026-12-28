@@ -118,8 +118,8 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 
 | ID | Requirement | Pri | Status | Issue |
 |---|---|---|---|---|
-| F6.1 | Format document (Shift+Alt+F) via an external formatter configured per language (rustfmt, prettier, black, clang-format) | P0 | ⬜ | [#13](https://github.com/sks710931/lite-editor/issues/13) |
-| F6.2 | Formatter runs out of process with a timeout; the result applies as one undo step | P0 | ⬜ | [#13](https://github.com/sks710931/lite-editor/issues/13) |
+| F6.1 | Format document (Shift+Alt+F) via an external formatter configured per language (rustfmt, prettier, black, clang-format) | P0 | ✅ | — |
+| F6.2 | Formatter runs out of process with a timeout; the result applies as one undo step | P0 | ✅ | — |
 | F6.3 | Format on save, opt-in setting | P1 | ⬜ | [#27](https://github.com/sks710931/lite-editor/issues/27) |
 | F6.4 | Use LSP formatting when a language server provides it | P2 | ⬜ | [#42](https://github.com/sks710931/lite-editor/issues/42) |
 
@@ -192,7 +192,7 @@ within the **R1.1** budgets. Remaining P0 work, in suggested order:
 2. *(F3.1, F3.2, and F3.3 ✅)*
 3. *(F2.3 and F2.4 ✅)*
 4. **F5** Tree-sitter syntax highlighting ([#12](https://github.com/sks710931/lite-editor/issues/12)) with **F8.1** language pack format ([#11](https://github.com/sks710931/lite-editor/issues/11))
-5. **F6.1 / F6.2** External formatter ([#13](https://github.com/sks710931/lite-editor/issues/13))
+5. *(F6.1 / F6.2 External formatter ✅)*
 6. *(F4.4, F1.4, and F4.3 ✅)*
 7. **F12.3** Hot-exit backup of unsaved buffers ([#14](https://github.com/sks710931/lite-editor/issues/14))
 

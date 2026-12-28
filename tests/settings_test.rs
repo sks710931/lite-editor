@@ -1,10 +1,14 @@
 //! Tests for settings persistence, renderer parsing, indent options, and CLI parsing.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
 use lite_editor::config::cli::{parse_paths, parse_renderer};
-use lite_editor::config::{DEFAULT_INDENT_WIDTH, Renderer, Settings, normalize_indent_width};
+use lite_editor::config::{
+    DEFAULT_FORMAT_TIMEOUT_MS, DEFAULT_INDENT_WIDTH, FormatterConfig, MAX_FORMAT_TIMEOUT_MS,
+    MIN_FORMAT_TIMEOUT_MS, Renderer, Settings, normalize_format_timeout_ms, normalize_indent_width,
+};
 
 #[test]
 fn renderer_defaults_and_parsing() {
@@ -33,16 +37,28 @@ fn settings_save_load_and_fallback() {
     assert_eq!(def.indent_width, 4);
     assert!(def.show_line_numbers);
     assert!(def.highlight_current_line);
+    assert_eq!(def.format_timeout_ms, DEFAULT_FORMAT_TIMEOUT_MS);
+    assert!(def.formatters.is_empty());
     assert_eq!(def.indent_label(), "Spaces: 4");
     assert_eq!(Settings::load_from(&path), def);
 
     // Save & reload round-trip.
+    let mut formatters = BTreeMap::new();
+    formatters.insert(
+        "rust".into(),
+        FormatterConfig {
+            program: "rustfmt".into(),
+            args: vec!["--emit".into(), "stdout".into()],
+        },
+    );
     let saved = Settings {
         renderer: Renderer::Gpu,
         insert_spaces: false,
         indent_width: 2,
         show_line_numbers: false,
         highlight_current_line: false,
+        format_timeout_ms: 8_000,
+        formatters,
     };
     assert_eq!(saved.indent_label(), "Tab Size: 2");
     saved.save_to(&path).unwrap();
@@ -56,6 +72,12 @@ fn settings_save_load_and_fallback() {
     assert_eq!(legacy.indent_width, DEFAULT_INDENT_WIDTH);
     assert!(legacy.show_line_numbers);
     assert!(legacy.highlight_current_line);
+    assert_eq!(legacy.format_timeout_ms, DEFAULT_FORMAT_TIMEOUT_MS);
+    assert!(legacy.formatters.is_empty());
+
+    // Formatter timeout clamps into [MIN_FORMAT_TIMEOUT_MS, MAX_FORMAT_TIMEOUT_MS].
+    assert_eq!(normalize_format_timeout_ms(0), MIN_FORMAT_TIMEOUT_MS);
+    assert_eq!(normalize_format_timeout_ms(999_999), MAX_FORMAT_TIMEOUT_MS);
 
     // Unsupported indent_width values fall back to 4.
     assert_eq!(normalize_indent_width(2), 2);
