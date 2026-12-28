@@ -6,6 +6,7 @@ mod gutter;
 mod search_highlighter;
 mod sidebar;
 mod status_bar;
+mod tab_bar;
 
 use iced::widget::{column, row};
 use iced::{Element, Fill};

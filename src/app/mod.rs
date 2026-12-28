@@ -3,6 +3,7 @@
 mod actions;
 pub(crate) mod find;
 pub(crate) mod goto;
+pub(crate) mod tabs;
 mod update;
 
 use std::path::{Path, PathBuf};
@@ -13,12 +14,13 @@ use rfd::{AsyncFileDialog, AsyncMessageDialog, MessageButtons, MessageDialogResu
 
 use self::find::FindState;
 use self::goto::GotoState;
+use self::tabs::Tab;
 use crate::config::{Renderer, Settings};
 use crate::core::commands::{self, Command};
 use crate::core::encoding::{Encoding, LineEnding};
 use crate::core::explorer::Explorer;
 use crate::core::file_io::{self, LoadedFile};
-use crate::core::history::History;
+use crate::core::tabs::TabId;
 use crate::platform::{dialogs, menu, process};
 use crate::ui;
 
@@ -54,10 +56,9 @@ pub struct Document {
 /// An action that would discard unsaved changes, waiting on the "save changes?" prompt.
 #[derive(Debug, Clone)]
 pub(super) enum Pending {
-    NewFile,
-    OpenPath(PathBuf),
-    Exit,
-    SwitchRenderer,
+    CloseTab(TabId),
+    Exit { skipped: Vec<TabId> },
+    SwitchRenderer { skipped: Vec<TabId> },
 }
 
 /// Top-level editor state held by iced.
@@ -67,9 +68,13 @@ pub struct Editor {
     pub(crate) active_renderer: Renderer,
     pub(super) hwnd: Option<isize>,
     pub(crate) explorer: Option<Explorer>,
-    pub(crate) doc: Document,
+    /// Open editor tabs; always non-empty with `active < tabs.len()`.
+    pub(crate) tabs: Vec<Tab>,
+    pub(crate) active: usize,
+    pub(super) next_tab_id: TabId,
+    pub(super) use_counter: u64,
+    /// Live text buffer for the active tab (`tabs[active]`).
     pub(crate) content: text_editor::Content,
-    pub(super) history: History,
     pub(crate) status: Option<String>,
     pub(super) dialog_open: bool,
     pub(super) pending: Option<Pending>,
@@ -87,9 +92,11 @@ pub enum Message {
     Command(Command),
     CloseRequested,
     Edit(Action),
+    SelectTab(TabId),
+    CloseTab(TabId),
     FolderPicked(Option<PathBuf>),
     FilePicked(Option<PathBuf>),
-    SaveAsPicked(Option<PathBuf>),
+    SaveAsPicked(TabId, Option<PathBuf>),
     Confirm(MessageDialogResult),
     DialogClosed,
     PasteText(Option<String>),
@@ -97,7 +104,7 @@ pub enum Message {
     TreeScrolled(f32, f32),
     TreeOpen(PathBuf),
     FileLoaded(Result<LoadedFile, String>),
-    Saved(Result<(PathBuf, u64), String>, u64, LineEnding),
+    Saved(TabId, Result<(PathBuf, u64), String>, u64, LineEnding),
     ToggleLineEnding,
     ToggleIndentMode,
     GotoChanged(String),
@@ -129,9 +136,11 @@ impl Editor {
             active_renderer,
             hwnd: None,
             explorer: None,
-            doc: Document::default(),
+            tabs: vec![Tab::new_untitled(1, 1)],
+            active: 0,
+            next_tab_id: 2,
+            use_counter: 1,
             content: text_editor::Content::new(),
-            history: History::default(),
             status: None,
             dialog_open: false,
             pending: None,
@@ -163,15 +172,11 @@ impl Editor {
     }
 
     pub(super) fn doc_name(&self) -> String {
-        self.doc
-            .path
-            .as_deref()
-            .map(file_io::file_name)
-            .unwrap_or_else(|| "Untitled".into())
+        self.active_tab().name()
     }
 
     pub(super) fn is_modified(&self) -> bool {
-        self.history.is_modified() || self.doc.line_ending != self.doc.saved_line_ending
+        self.active_tab().is_modified()
     }
 
     fn title(&self) -> String {
@@ -201,7 +206,7 @@ impl Editor {
 
     pub(super) fn file_dialog(&self, title: &str) -> AsyncFileDialog {
         let start = self
-            .doc
+            .active_doc()
             .path
             .as_ref()
             .and_then(|p| p.parent().map(Path::to_path_buf))
@@ -231,6 +236,15 @@ impl Editor {
                             Command::FindPrev
                         } else {
                             Command::FindNext
+                        }))
+                    }
+                    keyboard::Key::Named(keyboard::key::Named::Tab)
+                        if modifiers.control() && !modifiers.alt() =>
+                    {
+                        Some(Message::Command(if modifiers.shift() {
+                            Command::PrevTab
+                        } else {
+                            Command::NextTab
                         }))
                     }
                     _ => None,

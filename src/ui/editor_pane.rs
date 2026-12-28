@@ -8,6 +8,7 @@ use iced::{Background, Color, Element, Fill, Font};
 use super::find_bar;
 use super::gutter::{CurrentLineUnderlay, LineGutter};
 use super::search_highlighter::SearchHighlighter;
+use super::tab_bar;
 use crate::app::goto::{EDITOR_INPUT_ID, GOTO_INPUT_ID};
 use crate::app::{Editor, Message};
 use crate::core::commands::Command;
@@ -15,11 +16,11 @@ use crate::core::goto;
 use crate::core::gutter as gutter_core;
 
 pub fn view(editor: &Editor) -> Element<'_, Message> {
-    let path_label = match &editor.doc.path {
+    let path_label = match &editor.active_doc().path {
         Some(p) => p.display().to_string(),
         None => "Untitled".into(),
     };
-    let mut pane = column![text(path_label).size(12)].spacing(4);
+    let mut pane = column![tab_bar::view(editor), text(path_label).size(12)].spacing(4);
 
     if editor.find.open {
         pane = pane.push(find_bar::view(editor));

@@ -96,7 +96,7 @@ impl Editor {
 
     /// Re-run search only for files within [`LIVE_SEARCH_MAX_BYTES`].
     pub(super) fn maybe_live_find(&mut self) {
-        if self.doc.bytes <= LIVE_SEARCH_MAX_BYTES as u64 {
+        if self.active_doc().bytes <= LIVE_SEARCH_MAX_BYTES as u64 {
             self.refresh_find(false);
         }
     }
@@ -207,9 +207,11 @@ impl Editor {
                 }
             };
 
-        self.history
+        self.active_tab_mut()
+            .history
             .before_edit(&Edit::Paste(Default::default()), || (text, cursor));
         self.content = text_editor::Content::with_text(&new_text);
+        self.enforce_undo_budget();
         self.warn_if_undo_disabled();
 
         // Recompute matches and advance to the next match after the replacement.
@@ -247,9 +249,11 @@ impl Editor {
         }
 
         let cursor = self.content.cursor();
-        self.history
+        self.active_tab_mut()
+            .history
             .before_edit(&Edit::Paste(Default::default()), || (text, cursor));
         self.content = text_editor::Content::with_text(&new_text);
+        self.enforce_undo_budget();
         self.find.results = SearchResults::default();
         self.find.active = None;
         self.find.error = None;
@@ -287,7 +291,7 @@ impl Editor {
     }
 
     fn warn_if_undo_disabled(&mut self) {
-        if self.history.too_large {
+        if self.active_tab().history.too_large {
             self.status = Some(format!(
                 "Undo is off for files over {} MB",
                 history::MAX_HISTORY_BYTES / (1024 * 1024),

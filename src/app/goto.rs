@@ -69,7 +69,8 @@ impl Editor {
             },
             selection: None,
         });
-        self.history
+        self.active_tab_mut()
+            .history
             .observe(&iced::widget::text_editor::Action::Move(
                 iced::widget::text_editor::Motion::Home,
             ));

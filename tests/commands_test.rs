@@ -53,5 +53,7 @@ fn shortcuts_dialog_lists_menus_and_key_bindings() {
     assert!(text.contains("Edit"));
     assert!(text.contains("Ctrl+O"));
     assert!(text.contains("Ctrl+Shift+O"));
+    assert!(text.contains("Ctrl+Tab"));
+    assert!(text.contains("Ctrl+Shift+Tab"));
     assert!(text.contains("Ctrl+Shift+Z"));
 }

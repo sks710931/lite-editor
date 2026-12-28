@@ -19,7 +19,22 @@ impl Editor {
             return Task::none();
         }
         match cmd {
-            Command::NewFile | Command::CloseFile => self.guard(Pending::NewFile),
+            Command::NewFile => {
+                self.new_tab();
+                Task::none()
+            }
+            Command::CloseFile => {
+                let id = self.active_tab().id;
+                self.request_close_tab(id)
+            }
+            Command::NextTab => {
+                self.cycle_tab(true);
+                Task::none()
+            }
+            Command::PrevTab => {
+                self.cycle_tab(false);
+                Task::none()
+            }
             Command::OpenFile => {
                 self.dialog_open = true;
                 let d = self.file_dialog("Open File");
@@ -42,21 +57,25 @@ impl Editor {
                 self.explorer = None;
                 Task::none()
             }
-            Command::Exit => self.guard(Pending::Exit),
+            Command::Exit => self.continue_pending(Pending::Exit {
+                skipped: Vec::new(),
+            }),
             Command::Undo => {
-                if self.history.can_undo() {
+                if self.active_tab().history.can_undo() {
                     let current = (self.content.text(), self.content.cursor());
-                    if let Some(snap) = self.history.undo(current) {
+                    if let Some(snap) = self.active_tab_mut().history.undo(current) {
                         self.restore(snap);
+                        self.enforce_undo_budget();
                     }
                 }
                 Task::none()
             }
             Command::Redo => {
-                if self.history.can_redo() {
+                if self.active_tab().history.can_redo() {
                     let current = (self.content.text(), self.content.cursor());
-                    if let Some(snap) = self.history.redo(current) {
+                    if let Some(snap) = self.active_tab_mut().history.redo(current) {
                         self.restore(snap);
+                        self.enforce_undo_budget();
                     }
                 }
                 Task::none()
@@ -82,7 +101,7 @@ impl Editor {
                 Task::none()
             }
             Command::SelectAll => {
-                self.history.observe(&Action::SelectAll);
+                self.active_tab_mut().history.observe(&Action::SelectAll);
                 self.content.perform(Action::SelectAll);
                 Task::none()
             }
@@ -116,9 +135,9 @@ impl Editor {
 
     /// Apply an edit, recording undo history first.
     pub(super) fn apply_edit(&mut self, edit: Edit) {
-        let Self {
-            history, content, ..
-        } = self;
+        let active = self.active;
+        let Self { tabs, content, .. } = self;
+        let history = &mut tabs[active].history;
         if matches!(edit, Edit::Enter) {
             let prefix = auto_indent_prefix(content);
             let insert = Edit::Paste(Arc::new(format!("\n{prefix}")));
@@ -128,7 +147,9 @@ impl Editor {
             history.before_edit(&edit, || (content.text(), content.cursor()));
             content.perform(Action::Edit(edit));
         }
-        if history.too_large {
+        let too_large = history.too_large;
+        self.enforce_undo_budget();
+        if too_large {
             self.status = Some(format!(
                 "Undo is off for files over {} MB",
                 history::MAX_HISTORY_BYTES / (1024 * 1024),
@@ -152,10 +173,14 @@ impl Editor {
         if !result.changed {
             return;
         }
-        self.history.before_edit(&Edit::Indent, || (text, cursor));
+        self.active_tab_mut()
+            .history
+            .before_edit(&Edit::Indent, || (text, cursor));
         self.content = text_editor::Content::with_text(&result.text);
         self.content.move_to(from_text_selection(result.cursor));
-        if self.history.too_large {
+        let too_large = self.active_tab().history.too_large;
+        self.enforce_undo_budget();
+        if too_large {
             self.status = Some(format!(
                 "Undo is off for files over {} MB",
                 history::MAX_HISTORY_BYTES / (1024 * 1024),

@@ -9,3 +9,4 @@ pub mod gutter;
 pub mod history;
 pub mod indent;
 pub mod search;
+pub mod tabs;

@@ -21,7 +21,7 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
         .spacing(6)
         .into(),
         Some(ex) => {
-            let selected = editor.doc.path.as_deref();
+            let selected = editor.active_doc().path.as_deref();
             let all = ex.rows();
             let first = ((editor.tree_scroll / TREE_ROW_H).floor() as usize).min(all.len());
             let visible = (editor.tree_view_h / TREE_ROW_H).ceil() as usize + 2;

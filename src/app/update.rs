@@ -4,13 +4,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
-use iced::widget::text_editor::{self, Action, Edit};
-use rfd::{MessageButtons, MessageDialogResult, MessageLevel};
+use iced::widget::text_editor::{Action, Edit};
+use rfd::MessageDialogResult;
 
-use super::{Document, Editor, Message, Pending};
+use super::{Editor, Message, Pending};
 use crate::core::commands::Command;
 use crate::core::file_io;
-use crate::core::history::History;
+use crate::core::tabs::TabId;
 use crate::platform::{menu, process};
 
 impl Editor {
@@ -21,9 +21,12 @@ impl Editor {
     }
 
     fn sync_menu(&self) {
-        menu::set_enabled(Command::Undo, self.history.can_undo());
-        menu::set_enabled(Command::Redo, self.history.can_redo());
+        menu::set_enabled(Command::Undo, self.active_tab().history.can_undo());
+        menu::set_enabled(Command::Redo, self.active_tab().history.can_redo());
         menu::set_enabled(Command::CloseFolder, self.explorer.is_some());
+        let multi = self.tabs.len() > 1;
+        menu::set_enabled(Command::NextTab, multi);
+        menu::set_enabled(Command::PrevTab, multi);
     }
 
     fn handle(&mut self, message: Message) -> Task<Message> {
@@ -41,17 +44,28 @@ impl Editor {
                 Task::none()
             }
             Message::Command(cmd) => self.command(cmd),
-            Message::CloseRequested => self.guard(Pending::Exit),
+            Message::CloseRequested => self.continue_pending(Pending::Exit {
+                skipped: Vec::new(),
+            }),
             Message::Edit(action) => {
                 match action {
                     Action::Edit(edit) => self.apply_edit(edit),
                     other => {
-                        self.history.observe(&other);
+                        self.active_tab_mut().history.observe(&other);
                         self.content.perform(other);
                     }
                 }
                 Task::none()
             }
+            Message::SelectTab(tab_id) => {
+                if !self.dialog_open
+                    && let Some(idx) = self.find_tab_by_id(tab_id)
+                {
+                    self.activate_tab(idx);
+                }
+                Task::none()
+            }
+            Message::CloseTab(tab_id) => self.request_close_tab(tab_id),
             Message::FolderPicked(path) => {
                 self.dialog_open = false;
                 if let Some(path) = path {
@@ -62,14 +76,14 @@ impl Editor {
             Message::FilePicked(path) => {
                 self.dialog_open = false;
                 match path {
-                    Some(path) => self.guard(Pending::OpenPath(path)),
+                    Some(path) => self.open_path(path),
                     None => Task::none(),
                 }
             }
-            Message::SaveAsPicked(path) => {
+            Message::SaveAsPicked(tab_id, path) => {
                 self.dialog_open = false;
                 match path {
-                    Some(path) => self.save_to(path),
+                    Some(path) => self.save_tab_to(tab_id, path),
                     None => {
                         self.pending = None;
                         Task::none()
@@ -81,7 +95,15 @@ impl Editor {
                 match result {
                     MessageDialogResult::Yes => self.save(),
                     MessageDialogResult::No => match self.pending.take() {
-                        Some(p) => self.run_pending(p),
+                        Some(Pending::CloseTab(id)) => self.continue_pending(Pending::CloseTab(id)),
+                        Some(Pending::Exit { mut skipped }) => {
+                            skipped.push(self.active_tab().id);
+                            self.continue_pending(Pending::Exit { skipped })
+                        }
+                        Some(Pending::SwitchRenderer { mut skipped }) => {
+                            skipped.push(self.active_tab().id);
+                            self.continue_pending(Pending::SwitchRenderer { skipped })
+                        }
                         None => Task::none(),
                     },
                     MessageDialogResult::Ok
@@ -115,44 +137,26 @@ impl Editor {
                 self.tree_view_h = height;
                 Task::none()
             }
-            Message::TreeOpen(path) => {
-                if self.doc.path.as_deref() == Some(path.as_path()) {
-                    return Task::none();
-                }
-                self.guard(Pending::OpenPath(path))
-            }
+            Message::TreeOpen(path) => self.open_path(path),
             Message::FileLoaded(result) => {
                 match result {
-                    Ok(loaded) => {
-                        self.content = text_editor::Content::with_text(&loaded.text);
-                        self.doc = Document {
-                            path: Some(loaded.path),
-                            bytes: loaded.bytes,
-                            encoding: loaded.encoding,
-                            line_ending: loaded.line_ending,
-                            saved_line_ending: loaded.line_ending,
-                        };
-                        self.history = History::default();
-                        self.status = loaded.lossy_decode.then(|| {
-                            format!(
-                                "Invalid {} bytes were replaced with \u{FFFD}",
-                                loaded.encoding.label(),
-                            )
-                        });
-                    }
+                    Ok(loaded) => self.open_loaded_file(loaded),
                     Err(e) => self.status = Some(e),
                 }
                 Task::none()
             }
-            Message::Saved(result, id, saved_eol) => match result {
+            Message::Saved(tab_id, result, id, saved_eol) => match result {
                 Ok((path, bytes)) => {
-                    self.history.mark_saved_id(id);
+                    if let Some(idx) = self.find_tab_by_id(tab_id) {
+                        let tab = &mut self.tabs[idx];
+                        tab.history.mark_saved_id(id);
+                        tab.doc.path = Some(path.clone());
+                        tab.doc.bytes = bytes;
+                        tab.doc.saved_line_ending = saved_eol;
+                    }
                     self.status = Some(format!("Saved {}", path.display()));
-                    self.doc.path = Some(path);
-                    self.doc.bytes = bytes;
-                    self.doc.saved_line_ending = saved_eol;
                     match self.pending.take() {
-                        Some(p) => self.run_pending(p),
+                        Some(p) => self.continue_pending(p),
                         None => Task::none(),
                     }
                 }
@@ -163,11 +167,10 @@ impl Editor {
                 }
             },
             Message::ToggleLineEnding => {
-                self.doc.line_ending = self.doc.line_ending.toggled();
-                self.status = Some(format!(
-                    "Line endings set to {}",
-                    self.doc.line_ending.label()
-                ));
+                let doc = &mut self.active_tab_mut().doc;
+                doc.line_ending = doc.line_ending.toggled();
+                let label = doc.line_ending.label();
+                self.status = Some(format!("Line endings set to {label}"));
                 Task::none()
             }
             Message::ToggleIndentMode => {
@@ -212,47 +215,16 @@ impl Editor {
             | Message::FindClose
             | Message::ReplaceCurrent
             | Message::ReplaceAll) => self.handle_find_message(other),
-            Message::SwitchRenderer => self.guard(Pending::SwitchRenderer),
-        }
-    }
-
-    /// Run `p` now, or ask to save first if there are unsaved changes.
-    pub(super) fn guard(&mut self, p: Pending) -> Task<Message> {
-        if !self.is_modified() {
-            return self.run_pending(p);
-        }
-        if self.dialog_open {
-            return Task::none();
-        }
-        self.pending = Some(p);
-        self.dialog_open = true;
-        let dialog = self.message_dialog(
-            MessageLevel::Warning,
-            "Lite Editor",
-            format!("Do you want to save the changes to {}?", self.doc_name()),
-            MessageButtons::YesNoCancel,
-        );
-        Task::perform(async move { dialog.show().await }, Message::Confirm)
-    }
-
-    fn run_pending(&mut self, p: Pending) -> Task<Message> {
-        match p {
-            Pending::NewFile => {
-                self.content = text_editor::Content::new();
-                self.doc = Document::default();
-                self.history = History::default();
-                self.status = None;
-                Task::none()
-            }
-            Pending::OpenPath(path) => Task::perform(file_io::load_file(path), Message::FileLoaded),
-            Pending::Exit => iced::exit(),
-            Pending::SwitchRenderer => self.switch_renderer(),
+            Message::SwitchRenderer => self.continue_pending(Pending::SwitchRenderer {
+                skipped: Vec::new(),
+            }),
         }
     }
 
     pub(super) fn save(&mut self) -> Task<Message> {
-        match self.doc.path.clone() {
-            Some(path) => self.save_to(path),
+        let tab_id = self.active_tab().id;
+        match self.active_doc().path.clone() {
+            Some(path) => self.save_tab_to(tab_id, path),
             None => self.save_as_dialog(),
         }
     }
@@ -262,24 +234,46 @@ impl Editor {
             return Task::none();
         }
         self.dialog_open = true;
+        let tab_id = self.active_tab().id;
         let dialog = self.file_dialog("Save As").set_file_name(self.doc_name());
         Task::perform(
             async move { dialog.save_file().await.map(|h| h.path().to_path_buf()) },
-            Message::SaveAsPicked,
+            move |path| Message::SaveAsPicked(tab_id, path),
         )
     }
 
-    fn save_to(&mut self, path: PathBuf) -> Task<Message> {
-        let id = self.history.checkpoint();
-        let text = self.content.text();
-        let encoding = self.doc.encoding;
-        let eol = self.doc.line_ending;
+    fn save_tab_to(&mut self, tab_id: TabId, path: PathBuf) -> Task<Message> {
+        let Some(idx) = self.find_tab_by_id(tab_id) else {
+            return Task::none();
+        };
+        let (id, encoding, eol, text) = if idx == self.active {
+            let tab = &mut self.tabs[idx];
+            (
+                tab.history.checkpoint(),
+                tab.doc.encoding,
+                tab.doc.line_ending,
+                self.content.text(),
+            )
+        } else {
+            let tab = &mut self.tabs[idx];
+            let text = match tab.inactive.as_ref() {
+                Some(super::tabs::InactiveBuffer::Live(c)) => c.text(),
+                Some(super::tabs::InactiveBuffer::Dehydrated { text, .. }) => text.clone(),
+                None => String::new(),
+            };
+            (
+                tab.history.checkpoint(),
+                tab.doc.encoding,
+                tab.doc.line_ending,
+                text,
+            )
+        };
         Task::perform(file_io::write_file(path, text, encoding, eol), move |r| {
-            Message::Saved(r, id, eol)
+            Message::Saved(tab_id, r, id, eol)
         })
     }
 
-    fn switch_renderer(&mut self) -> Task<Message> {
+    pub(super) fn switch_renderer(&mut self) -> Task<Message> {
         let next = self.active_renderer.toggled();
         self.settings.renderer = next;
         if let Err(e) = self.settings.save() {
@@ -287,13 +281,15 @@ impl Editor {
             return Task::none();
         }
         // The renderer is fixed once the window exists, so relaunch with the new
-        // setting, reopening the same folder and file.
+        // setting, reopening the same folder and all file-backed tabs.
         let mut args = Vec::new();
         if let Some(ex) = &self.explorer {
             args.push(ex.root.clone());
         }
-        if let Some(p) = &self.doc.path {
-            args.push(p.clone());
+        for tab in &self.tabs {
+            if let Some(p) = &tab.doc.path {
+                args.push(p.clone());
+            }
         }
         match process::relaunch(&args) {
             Ok(()) => iced::exit(),

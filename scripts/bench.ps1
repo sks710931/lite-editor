@@ -29,11 +29,14 @@ if (-not (Test-Path $deps)) {
 }
 $depsCount = (Get-ChildItem $deps).Count
 
+$tenTabs = 1..10 | ForEach-Object { Join-Path $deps ("module_{0:D4}.rs" -f $_) }
+
 $scenarios = @(
   @{ Name = "Empty window";                         Args = @();                                   Wait = "" },
   @{ Name = "Folder: project root";                 Args = @($root);                              Wait = "" },
   @{ Name = "Folder: $depsCount files, flat";       Args = @($deps);                              Wait = "" },
   @{ Name = "Folder + src\main.rs";                 Args = @($root, "$root\src\main.rs");         Wait = "main.rs" },
+  @{ Name = "10 small tabs";                        Args = $tenTabs;                              Wait = "module_00" },
   @{ Name = "1 MB file";                            Args = @($f1);                                Wait = "1mb.rs" },
   @{ Name = "10 MB file";                           Args = @($f10);                               Wait = "10mb.rs" },
   @{ Name = "50 MB file";                           Args = @($f50);                               Wait = "50mb.rs" }

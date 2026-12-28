@@ -8,19 +8,20 @@ use crate::app::{Editor, Message};
 use crate::core::{encoding, file_io};
 
 pub fn view(editor: &Editor) -> Element<'_, Message> {
+    let doc = editor.active_doc();
     let cursor = editor.content.cursor().position;
-    let file_info = if editor.doc.path.is_some() {
+    let file_info = if doc.path.is_some() {
         format!(
             "{} lines, {}",
             editor.content.line_count(),
-            file_io::human_bytes(editor.doc.bytes),
+            file_io::human_bytes(doc.bytes),
         )
     } else {
         String::new()
     };
 
-    let language = encoding::language_for_path(editor.doc.path.as_deref());
-    let eol_button = button(text(editor.doc.line_ending.label()).size(12))
+    let language = encoding::language_for_path(doc.path.as_deref());
+    let eol_button = button(text(doc.line_ending.label()).size(12))
         .padding([1, 6])
         .style(button::text)
         .on_press(Message::ToggleLineEnding);
@@ -48,7 +49,7 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
             text(editor.status.as_deref().unwrap_or("")).size(12),
             space::horizontal(),
             text(language).size(12),
-            text(editor.doc.encoding.label()).size(12),
+            text(doc.encoding.label()).size(12),
             eol_button,
             indent_button,
             renderer_button,

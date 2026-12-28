@@ -12,6 +12,8 @@ pub enum Command {
     SaveAs,
     CloseFile,
     CloseFolder,
+    NextTab,
+    PrevTab,
     Exit,
     Undo,
     Redo,
@@ -79,6 +81,9 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
             Some(Command::CloseFile),
             Some(Command::CloseFolder),
             None,
+            Some(Command::NextTab),
+            Some(Command::PrevTab),
+            None,
             Some(Command::Exit),
         ],
     ),
@@ -112,7 +117,7 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
 ];
 
 impl Command {
-    pub const ALL: [Command; 23] = [
+    pub const ALL: [Command; 25] = [
         Command::NewFile,
         Command::OpenFile,
         Command::OpenFolder,
@@ -120,6 +125,8 @@ impl Command {
         Command::SaveAs,
         Command::CloseFile,
         Command::CloseFolder,
+        Command::NextTab,
+        Command::PrevTab,
         Command::Exit,
         Command::Undo,
         Command::Redo,
@@ -148,6 +155,8 @@ impl Command {
             Command::SaveAs => "file.save_as",
             Command::CloseFile => "file.close",
             Command::CloseFolder => "file.close_folder",
+            Command::NextTab => "file.next_tab",
+            Command::PrevTab => "file.prev_tab",
             Command::Exit => "file.exit",
             Command::Undo => "edit.undo",
             Command::Redo => "edit.redo",
@@ -181,6 +190,8 @@ impl Command {
             Command::SaveAs => "Save &As...",
             Command::CloseFile => "&Close File",
             Command::CloseFolder => "Close Fol&der",
+            Command::NextTab => "Ne&xt Tab",
+            Command::PrevTab => "Pre&vious Tab",
             Command::Exit => "E&xit",
             Command::Undo => "&Undo",
             Command::Redo => "&Redo",
@@ -213,6 +224,18 @@ impl Command {
             Command::SaveAs => ctrl_shift('s'),
             Command::CloseFile => ctrl('w'),
             Command::CloseFolder => None,
+            Command::NextTab => Some(Shortcut {
+                ctrl: true,
+                shift: false,
+                alt: false,
+                key: Key::Tab,
+            }),
+            Command::PrevTab => Some(Shortcut {
+                ctrl: true,
+                shift: true,
+                alt: false,
+                key: Key::Tab,
+            }),
             Command::Exit => Some(Shortcut {
                 ctrl: false,
                 shift: false,

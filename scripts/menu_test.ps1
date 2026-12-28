@@ -92,8 +92,9 @@ function Clip { [System.Windows.Forms.Clipboard]::GetText() -replace "`r`n", "`n
 
 Check "menu bar attached" ($bar -ne [IntPtr]::Zero)
 Check "menus File/Edit/About" (($listing -join "|") -match '&File.*&Edit.*&About')
-Check "23 commands in menus" ($ids.Count -eq 23) $ids.Count
+Check "25 commands in menus" ($ids.Count -eq 25) $ids.Count
 Check "Undo grayed at start" (Grayed "Undo")
+Check "Next Tab grayed with 1 tab" (Grayed "Next Tab")
 Check "title shows file and folder" ((Title) -eq "sample.txt $Dash lite-editor-ui-test $Dash Lite Editor") (Title)
 
 # Select All + Copy
@@ -145,13 +146,19 @@ Cmd "Keyboard Shortcuts"; $d = WaitDialog
 Check "Shortcuts dialog opens" ($d.Count -eq 1 -and [M]::Text($d[0]) -eq "Keyboard Shortcuts")
 Press 2
 
-# Unsaved-changes prompt on New File -> No
+# Tabs: New File opens a second tab without discarding dirty sample.txt; Next/Previous Tab switches; Close File prompts
 [System.Windows.Forms.Clipboard]::SetText("dirty")
 Cmd "Paste"
-Cmd "New File"; $d = WaitDialog
-Check "New File prompts when modified" ($d.Count -eq 1)
+Cmd "New File"
+Check "New File opens Untitled tab" (TitleIs "Untitled $Dash lite-editor-ui-test $Dash Lite Editor") (Title)
+Check "Next Tab enabled with 2 tabs" (-not (Grayed "Next Tab"))
+Cmd "Previous Tab"
+Check "Previous Tab returns to dirty sample.txt" (TitleIs "$B sample.txt $Dash lite-editor-ui-test $Dash Lite Editor") (Title)
+Cmd "Close File"; $d = WaitDialog
+Check "Close File prompts when modified" ($d.Count -eq 1)
 Press 7
-Check "No discards, opens Untitled" (TitleIs "Untitled $Dash lite-editor-ui-test $Dash Lite Editor") (Title)
+Check "No discards, switches back to Untitled" (TitleIs "Untitled $Dash lite-editor-ui-test $Dash Lite Editor") (Title)
+Check "Next Tab grayed after closing to 1 tab" (Grayed "Next Tab")
 Check "file untouched by discard" ([IO.File]::ReadAllText($file) -eq "")
 
 # Close Folder

@@ -204,4 +204,54 @@ impl History {
         self.bytes -= self.redo.iter().map(|s| s.text.len()).sum::<usize>();
         self.redo.clear();
     }
+
+    /// Evict the single oldest snapshot (preferring undo, falling back to redo)
+    /// and return how many bytes were freed.
+    pub fn evict_oldest_step(&mut self) -> usize {
+        if !self.undo.is_empty() {
+            let old = self.undo.remove(0);
+            let freed = old.text.len();
+            self.bytes -= freed;
+            return freed;
+        }
+        if !self.redo.is_empty() {
+            let old = self.redo.remove(0);
+            let freed = old.text.len();
+            self.bytes -= freed;
+            return freed;
+        }
+        0
+    }
+}
+
+/// Enforce a shared byte budget across multiple open tabs' undo histories (`R1.1`).
+///
+/// Evicts oldest snapshots from the least-recently-used inactive tabs first,
+/// falling back to the active tab only if inactive tabs hold no more history.
+pub fn enforce_global_budget(
+    tabs: &mut [(u64, &mut History)],
+    active_idx: usize,
+    max_bytes: usize,
+) {
+    let mut total: usize = tabs.iter().map(|(_, h)| h.bytes()).sum();
+    while total > max_bytes {
+        let victim = tabs
+            .iter()
+            .enumerate()
+            .filter(|(i, (_, h))| *i != active_idx && h.bytes() > 0)
+            .min_by_key(|(_, (last_used, _))| *last_used)
+            .map(|(i, _)| i)
+            .or_else(|| {
+                tabs.get(active_idx)
+                    .filter(|(_, h)| h.bytes() > 0)
+                    .map(|_| active_idx)
+            });
+
+        let Some(idx) = victim else { break };
+        let freed = tabs[idx].1.evict_oldest_step();
+        if freed == 0 {
+            break;
+        }
+        total = total.saturating_sub(freed);
+    }
 }

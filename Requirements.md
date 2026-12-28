@@ -25,7 +25,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | 10 MB file open | ≤ 60 MB | 80 MB | 48.9 MB ✅ |
 | Scrolling through a whole file | no growth | +5 MB | flat ✅ |
 | Explorer with 5,000 entries | ≤ +5 MB over the folder baseline | +10 MB | +2 MB ✅ |
-| Each additional open tab (small file) | ≤ 1 MB | 3 MB | n/a ⬜ ([#1](https://github.com/sks710931/lite-editor/issues/1)) |
+| Each additional open tab (small file) | ≤ 1 MB | 3 MB | ~0.08 MB ✅ |
 | Undo history | ≤ 32 MB total | 32 MB | capped ✅ |
 
 ### R1.2 Memory rules for every feature
@@ -95,7 +95,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | ID | Requirement | Pri | Status | Issue |
 |---|---|---|---|---|
 | F4.1 | Line numbers gutter | P0 | ✅ | — |
-| F4.2 | Tabs for multiple open files, each with its own undo and dirty state; Ctrl+Tab to switch | P0 | ⬜ | [#1](https://github.com/sks710931/lite-editor/issues/1) |
+| F4.2 | Tabs for multiple open files, each with its own undo and dirty state; Ctrl+Tab to switch | P0 | ✅ | — |
 | F4.3 | Status bar: Ln/Col, encoding, line ending, language, renderer | P0 | ✅ | — |
 | F4.4 | Current-line highlight; visible selection | P0 | ✅ | — |
 | F4.5 | Word wrap toggle (Alt+Z) | P1 | ⬜ | [#22](https://github.com/sks710931/lite-editor/issues/22) |
@@ -188,7 +188,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 Lite Editor counts as a usable **minimum code editor** when every **P0** item is ✅ while staying
 within the **R1.1** budgets. Remaining P0 work, in suggested order:
 
-1. **F4.2 Tabs** ([#1](https://github.com/sks710931/lite-editor/issues/1)) *(F4.1 line numbers ✅)*
+1. *(F4.2 Tabs and F4.1 line numbers ✅)*
 2. *(F3.1, F3.2, and F3.3 ✅)*
 3. *(F2.3 and F2.4 ✅)*
 4. **F5** Tree-sitter syntax highlighting ([#12](https://github.com/sks710931/lite-editor/issues/12)) with **F8.1** language pack format ([#11](https://github.com/sks710931/lite-editor/issues/11))
