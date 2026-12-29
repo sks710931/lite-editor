@@ -53,7 +53,7 @@ foreach ($renderer in $Renderers) {
     $tmpErr = Join-Path $env:TEMP "le-real-$renderer-err.txt"
     Remove-Item $tmpOut, $tmpErr -ErrorAction SilentlyContinue
 
-    $p = Start-Process $exe -ArgumentList "--renderer", $renderer, "`"$file`"" `
+    $p = Start-Process $exe -ArgumentList "--renderer", $renderer, "--no-restore", "`"$file`"" `
         -RedirectStandardOutput $tmpOut -RedirectStandardError $tmpErr -PassThru
     try {
         for ($t = 0; $t -lt 150; $t++) {

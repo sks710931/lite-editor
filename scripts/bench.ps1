@@ -50,7 +50,7 @@ if (Test-Path $libre) {
 $rows = @()
 foreach ($r in $Renderers) {
   foreach ($s in $scenarios) {
-    $argList = @("--renderer", $r) + ($s.Args | ForEach-Object { "`"$_`"" })
+    $argList = @("--renderer", $r, "--no-restore") + ($s.Args | ForEach-Object { "`"$_`"" })
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process $exe -ArgumentList $argList -PassThru
     # Wait for the window, and for the file to load (title shows the file name).

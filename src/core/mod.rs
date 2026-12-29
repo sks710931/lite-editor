@@ -1,5 +1,6 @@
 //! Pure, GUI-agnostic domain logic for Lite Editor.
 
+pub mod backup;
 pub mod commands;
 pub mod encoding;
 pub mod explorer;

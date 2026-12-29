@@ -224,7 +224,7 @@ impl Editor {
                 self.select_match(next_idx);
             }
         }
-        Task::none()
+        self.sync_tab_backup(self.active)
     }
 
     /// Replace every match in the document (beyond the 10k display cap) as one undo step.
@@ -262,7 +262,7 @@ impl Editor {
             if count == 1 { "" } else { "es" }
         ));
         self.warn_if_undo_disabled();
-        Task::none()
+        self.sync_tab_backup(self.active)
     }
 
     fn ensure_results(&mut self, text: &str) -> Result<(), String> {

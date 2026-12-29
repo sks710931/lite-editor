@@ -40,10 +40,36 @@ Chronological memory and startup benchmark log tracked after every completed cod
 | 2026-12-28 17:08 | Fix gutter scroll repaint (`Text::Cached::visible_bounds`) | 7.44 | 24.5 / 10.2 | 24.8 / 10.3 | 25.4 / 12.4 | 64.9 / 54.8 | 218.3 / 321.7 | 682 ms | **~0 MB delta**; +0.00 MB exe; CPU+GPU checked |
 | 2026-12-28 21:21 | Fix Tab/Indent scroll jump to bottom | 7.44 | 23.5 / 9.4 | 24.2 / 10.3 | 26.0 / 12.0 | 64.9 / 54.8 | 218.3 / 321.7 | 376 ms | **~0 MB delta**; 10 small tabs `23.6 / 9.2 MB`; +0.00 MB exe |
 | 2026-12-28 21:38 | Fix `Shift+Alt+F` menu hijack & char insert | 7.44 | 23.5 / 9.4 | 24.2 / 10.3 | 25.9 / 12.0 | 64.9 / 54.8 | 218.3 / 321.5 | 386 ms | **0.0 MB delta**; +0.00 MB exe; release `Shift+Alt+F` verified |
+| 2026-12-29 02:30 | `#14`: Hot-exit backup & crash/relaunch recovery | 7.50 | 23.5 / 9.4 | 24.8 / 10.4 | 26.2 / 12.0 | 64.9 / 54.8 | 218.5 / 321.7 | 357 ms | **0.0 MB delta**; +0.06 MB exe; zero idle timer overhead |
 
 ---
 
 ## Latest Run Detail
+
+### 2026-12-29 02:30 — `#14` (`[F12.3]`) Hot-Exit Backup & Crash/Relaunch Recovery
+- **Exe size:** `7.50 MB` (`+0.06 MB` vs `7.44 MB`)
+- **Tests:** `cargo test` 70/70, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 34/34, live crash-kill E2E recovery PASS (debounced backup → hard kill → dirty restore → Save + cleanup)
+- **Real-world log stress test (`scripts/real_file_test.ps1 -Renderers cpu` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=146.0 MB`, `preFind=149.5 MB`, `postFind=151.1 MB`, `findDelta=+1.6 MB`
+- **Results (`scripts/bench.ps1 -Renderers cpu`):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 23.5 | 9.4 | 24.1 | 339 | 0.0 MB |
+| CPU | Folder: project root | 23.7 | 9.5 | 24.3 | 137 | −1.0 MB |
+| CPU | Folder: 5,000 files, flat | 26.2 | 12.0 | 26.2 | 140 | +0.3 MB |
+| CPU | Folder + `src\main.rs` | 24.8 | 10.4 | 24.8 | 356 | +0.6 MB |
+| CPU | 10 small tabs | 24.6 | 10.2 | 24.6 | 373 | +0.9 MB |
+| CPU | 1 MB file | 29.5 | 16.2 | 29.5 | 248 | +0.7 MB |
+| CPU | 10 MB file | 64.9 | 54.8 | 72.1 | 357 | 0.0 MB |
+| CPU | 50 MB file | 218.5 | 321.7 | 376.8 | 467 | +0.2 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.0 | 169.9 | 200.9 | 373 | −0.3 MB |
+
+- **Status:** All R1.1 budgets passing; zero regressions.
+
+---
+
+## Previous Run Detail
 
 ### 2026-12-28 21:38 — Fix `Shift+Alt+F` Win32 Menu Hijack & Editor Insert
 - **Exe size:** `7.44 MB` (`+0.00 MB` vs `7.44 MB`)

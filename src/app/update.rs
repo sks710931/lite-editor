@@ -8,6 +8,7 @@ use iced::widget::text_editor::{Action, Edit};
 use rfd::MessageDialogResult;
 
 use super::{Editor, Message, Pending};
+use crate::core::backup;
 use crate::core::commands::Command;
 use crate::core::file_io;
 use crate::core::tabs::TabId;
@@ -47,16 +48,14 @@ impl Editor {
             Message::CloseRequested => self.continue_pending(Pending::Exit {
                 skipped: Vec::new(),
             }),
-            Message::Edit(action) => {
-                match action {
-                    Action::Edit(edit) => self.apply_edit(edit),
-                    other => {
-                        self.active_tab_mut().history.observe(&other);
-                        self.content.perform(other);
-                    }
+            Message::Edit(action) => match action {
+                Action::Edit(edit) => self.apply_edit(edit),
+                other => {
+                    self.active_tab_mut().history.observe(&other);
+                    self.content.perform(other);
+                    Task::none()
                 }
-                Task::none()
-            }
+            },
             Message::SelectTab(tab_id) => {
                 if !self.dialog_open
                     && let Some(idx) = self.find_tab_by_id(tab_id)
@@ -120,7 +119,7 @@ impl Editor {
             }
             Message::PasteText(text) => {
                 if let Some(text) = text.filter(|t| !t.is_empty()) {
-                    self.apply_edit(Edit::Paste(Arc::new(text)));
+                    return self.apply_edit(Edit::Paste(Arc::new(text)));
                 }
                 Task::none()
             }
@@ -147,18 +146,27 @@ impl Editor {
             }
             Message::Saved(tab_id, result, id, saved_eol) => match result {
                 Ok((path, bytes)) => {
+                    let mut cleanup = Task::none();
                     if let Some(idx) = self.find_tab_by_id(tab_id) {
+                        let mtime = backup::file_mtime(&path);
                         let tab = &mut self.tabs[idx];
                         tab.history.mark_saved_id(id);
+                        tab.restored_dirty = false;
+                        tab.backup_dirty_since = None;
                         tab.doc.path = Some(path.clone());
                         tab.doc.bytes = bytes;
                         tab.doc.saved_line_ending = saved_eol;
+                        tab.source_mtime = mtime;
+                        if !tab.is_modified() {
+                            cleanup = self.remove_tab_backup_async(idx);
+                        }
                     }
                     self.status = Some(format!("Saved {}", path.display()));
-                    match self.pending.take() {
+                    let next = match self.pending.take() {
                         Some(p) => self.continue_pending(p),
                         None => Task::none(),
-                    }
+                    };
+                    Task::batch([cleanup, next])
                 }
                 Err(e) => {
                     self.pending = None;
@@ -167,12 +175,17 @@ impl Editor {
                 }
             },
             Message::Formatted(tab_id, rev, result) => self.handle_formatted(tab_id, rev, result),
+            Message::BackupTick => self.handle_backup_tick(),
+            Message::BackupWritten(tab_id, rev, result) => {
+                self.handle_backup_written(tab_id, rev, result)
+            }
+            Message::BackupCleaned => Task::none(),
             Message::ToggleLineEnding => {
                 let doc = &mut self.active_tab_mut().doc;
                 doc.line_ending = doc.line_ending.toggled();
                 let label = doc.line_ending.label();
                 self.status = Some(format!("Line endings set to {label}"));
-                Task::none()
+                self.sync_tab_backup(self.active)
             }
             Message::ToggleIndentMode => {
                 self.settings.insert_spaces = !self.settings.insert_spaces;
@@ -216,9 +229,7 @@ impl Editor {
             | Message::FindClose
             | Message::ReplaceCurrent
             | Message::ReplaceAll) => self.handle_find_message(other),
-            Message::SwitchRenderer => self.continue_pending(Pending::SwitchRenderer {
-                skipped: Vec::new(),
-            }),
+            Message::SwitchRenderer => self.begin_switch_renderer(),
         }
     }
 
@@ -282,8 +293,15 @@ impl Editor {
             return Task::none();
         }
         // The renderer is fixed once the window exists, so relaunch with the new
-        // setting, reopening the same folder and all file-backed tabs.
+        // setting, reopening the same folder and all file-backed tabs (dirty tabs
+        // restore seamlessly via handoff backups).
         let mut args = Vec::new();
+        if self.custom_backup_dir
+            && let Some(dir) = &self.backup_dir
+        {
+            args.push(PathBuf::from("--backup-dir"));
+            args.push(dir.clone());
+        }
         if let Some(ex) = &self.explorer {
             args.push(ex.root.clone());
         }

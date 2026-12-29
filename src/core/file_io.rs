@@ -17,6 +17,7 @@ pub struct LoadedFile {
     pub encoding: Encoding,
     pub line_ending: LineEnding,
     pub lossy_decode: bool,
+    pub mtime: Option<(u64, u32)>,
 }
 
 /// Read a text file synchronously, enforcing size and binary guards while preserving encoding.
@@ -32,6 +33,11 @@ pub fn load_file_sync(path: PathBuf) -> Result<LoadedFile, String> {
     }
     let bytes = std::fs::read(&path).map_err(|e| format!("{name}: {e}"))?;
     let decoded = encoding::decode_bytes(&bytes).map_err(|msg| format!("{name}: {msg}"))?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| (d.as_secs(), d.subsec_nanos()));
     Ok(LoadedFile {
         path,
         bytes: meta.len(),
@@ -39,6 +45,7 @@ pub fn load_file_sync(path: PathBuf) -> Result<LoadedFile, String> {
         encoding: decoded.encoding,
         line_ending: decoded.line_ending,
         lossy_decode: decoded.lossy,
+        mtime,
     })
 }
 

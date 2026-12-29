@@ -15,6 +15,12 @@ fn main() -> iced::Result {
     // SAFETY: set before iced starts, while the process is still single-threaded.
     unsafe { std::env::set_var("ICED_BACKEND", active.iced_backend()) };
 
-    let paths = cli::path_args();
-    app::run(settings, active, paths)
+    let options = app::LaunchOptions {
+        settings,
+        active_renderer: active,
+        paths: cli::path_args(),
+        restore_backups: !cli::no_restore_from_args(),
+        backup_dir: cli::backup_dir_from_args(),
+    };
+    app::run(options)
 }

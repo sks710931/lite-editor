@@ -179,7 +179,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 |---|---|---|---|---|
 | F12.1 | Native Windows 10/11 x64 app; works fully offline; no telemetry | P0 | ✅ | — |
 | F12.2 | Portable single exe; installer optional | P0 | ✅ | — |
-| F12.3 | No data loss: atomic saves, an unsaved-changes prompt, and backup/hot-exit of unsaved buffers | P0 | 🟡 no hot-exit | [#14](https://github.com/sks710931/lite-editor/issues/14) |
+| F12.3 | No data loss: atomic saves, an unsaved-changes prompt, and backup/hot-exit of unsaved buffers | P0 | ✅ | — |
 | F12.4 | Automated tests: unit tests, a headless editor memory test, a menu UI test, and memory benchmarks | P0 | ✅ | — |
 
 ---
@@ -195,6 +195,6 @@ within the **R1.1** budgets. Remaining P0 work, in suggested order:
 4. **F5** Tree-sitter syntax highlighting ([#12](https://github.com/sks710931/lite-editor/issues/12)) with **F8.1** language pack format ([#11](https://github.com/sks710931/lite-editor/issues/11))
 5. *(F6.1 / F6.2 External formatter ✅)*
 6. *(F4.4, F1.4, and F4.3 ✅)*
-7. **F12.3** Hot-exit backup of unsaved buffers ([#14](https://github.com/sks710931/lite-editor/issues/14))
+7. *(F12.3 Hot-exit backup of unsaved buffers ✅)*
 
 Each step re-runs `scripts/bench.ps1` and records the memory delta in `docs/memory-metrics.md`.

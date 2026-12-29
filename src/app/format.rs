@@ -135,7 +135,7 @@ impl Editor {
         } else {
             "Formatted document".into()
         });
-        Task::none()
+        self.sync_tab_backup(idx)
     }
 
     fn tab_text_and_cursor(&self, idx: usize) -> (String, Cursor) {

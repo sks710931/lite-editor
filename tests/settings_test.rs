@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use lite_editor::config::cli::{parse_paths, parse_renderer};
+use lite_editor::config::cli::{parse_backup_dir, parse_no_restore, parse_paths, parse_renderer};
 use lite_editor::config::{
     DEFAULT_FORMAT_TIMEOUT_MS, DEFAULT_INDENT_WIDTH, FormatterConfig, MAX_FORMAT_TIMEOUT_MS,
     MIN_FORMAT_TIMEOUT_MS, Renderer, Settings, normalize_format_timeout_ms, normalize_indent_width,
@@ -115,6 +115,9 @@ fn cli_parsing_handles_flags_and_paths() {
     let paths = parse_paths([
         "--renderer",
         "gpu",
+        "--no-restore",
+        "--backup-dir",
+        "C:\\tmp\\bkp",
         "E:\\proj",
         "--unknown",
         "E:\\proj\\a.rs",
@@ -122,5 +125,15 @@ fn cli_parsing_handles_flags_and_paths() {
     assert_eq!(
         paths,
         vec![PathBuf::from("E:\\proj"), PathBuf::from("E:\\proj\\a.rs")]
+    );
+    assert!(parse_no_restore(["--renderer", "cpu", "--no-restore"]));
+    assert!(!parse_no_restore(["--renderer", "cpu", "src/main.rs"]));
+    assert_eq!(
+        parse_backup_dir(["--backup-dir", "C:\\tmp\\bkp"]),
+        Some(PathBuf::from("C:\\tmp\\bkp"))
+    );
+    assert_eq!(
+        parse_backup_dir(["--backup-dir=C:\\tmp\\bkp2"]),
+        Some(PathBuf::from("C:\\tmp\\bkp2"))
     );
 }

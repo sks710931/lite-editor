@@ -1,12 +1,14 @@
 //! Multi-tab document storage, activation, dehydration, close/exit prompting, and shared undo budget.
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use iced::Task;
 use iced::widget::text_editor::{self, Cursor};
 use rfd::{MessageButtons, MessageLevel};
 
 use super::{Document, Editor, Message, Pending};
+use crate::core::backup;
 use crate::core::file_io::{self, LoadedFile};
 use crate::core::history::{self, History};
 use crate::core::tabs::{self, TabId};
@@ -28,23 +30,39 @@ pub(crate) struct Tab {
     pub history: History,
     pub last_used: u64,
     pub formatting: bool,
+    pub backup_key: String,
+    pub backup_written: bool,
+    pub backup_dirty_since: Option<Instant>,
+    pub backup_in_flight: bool,
+    pub backup_rev: u64,
+    pub restored_dirty: bool,
+    pub source_mtime: Option<(u64, u32)>,
     pub inactive: Option<InactiveBuffer>,
 }
 
 impl Tab {
-    pub(super) fn new_untitled(id: TabId, last_used: u64) -> Self {
+    pub(super) fn new_untitled(id: TabId, last_used: u64, backup_key: String) -> Self {
         Self {
             id,
             doc: Document::default(),
             history: History::default(),
             last_used,
             formatting: false,
+            backup_key,
+            backup_written: false,
+            backup_dirty_since: None,
+            backup_in_flight: false,
+            backup_rev: 0,
+            restored_dirty: false,
+            source_mtime: None,
             inactive: None,
         }
     }
 
     pub(crate) fn is_modified(&self) -> bool {
-        self.history.is_modified() || self.doc.line_ending != self.doc.saved_line_ending
+        self.restored_dirty
+            || self.history.is_modified()
+            || self.doc.line_ending != self.doc.saved_line_ending
     }
 
     pub(crate) fn name(&self) -> String {
@@ -82,19 +100,25 @@ impl Editor {
         })
     }
 
-    fn alloc_tab_id(&mut self) -> TabId {
+    pub(super) fn alloc_tab_id(&mut self) -> TabId {
         let id = self.next_tab_id;
         self.next_tab_id += 1;
         id
     }
 
-    fn bump_use_counter(&mut self) -> u64 {
+    pub(super) fn alloc_backup_key(&mut self, tab_id: TabId) -> String {
+        let nonce = self.backup_nonce;
+        self.backup_nonce += 1;
+        backup::new_backup_key(std::process::id(), tab_id, nonce)
+    }
+
+    pub(super) fn bump_use_counter(&mut self) -> u64 {
         self.use_counter += 1;
         self.use_counter
     }
 
     /// Stash `self.content` into the currently active tab before replacing or switching it.
-    fn stash_active_content(&mut self) {
+    pub(super) fn stash_active_content(&mut self) {
         let content = std::mem::take(&mut self.content);
         let tab = &mut self.tabs[self.active];
         // Skip calling `content.text()` on large files so switching away is O(1) / 0 ms.
@@ -151,7 +175,8 @@ impl Editor {
         self.stash_active_content();
         let id = self.alloc_tab_id();
         let stamp = self.bump_use_counter();
-        self.tabs.push(Tab::new_untitled(id, stamp));
+        let key = self.alloc_backup_key(id);
+        self.tabs.push(Tab::new_untitled(id, stamp, key));
         self.active = self.tabs.len() - 1;
         self.content = text_editor::Content::new();
         self.status = None;
@@ -193,14 +218,19 @@ impl Editor {
             tab.doc = doc;
             tab.history = History::default();
             tab.last_used = stamp;
+            tab.restored_dirty = false;
+            tab.backup_dirty_since = None;
+            tab.source_mtime = loaded.mtime;
             tab.inactive = None;
             self.content = content;
         } else {
             self.stash_active_content();
             let id = self.alloc_tab_id();
             let stamp = self.bump_use_counter();
-            let mut tab = Tab::new_untitled(id, stamp);
+            let key = self.alloc_backup_key(id);
+            let mut tab = Tab::new_untitled(id, stamp, key);
             tab.doc = doc;
+            tab.source_mtime = loaded.mtime;
             self.tabs.push(tab);
             self.active = self.tabs.len() - 1;
             self.content = content;
@@ -236,10 +266,15 @@ impl Editor {
         if idx >= self.tabs.len() {
             return;
         }
+        if self.tabs[idx].backup_written {
+            let old_key = self.tabs[idx].backup_key.clone();
+            self.remove_backup_key_sync(&old_key);
+        }
         if self.tabs.len() == 1 {
             let id = self.alloc_tab_id();
             let stamp = self.bump_use_counter();
-            self.tabs[0] = Tab::new_untitled(id, stamp);
+            let key = self.alloc_backup_key(id);
+            self.tabs[0] = Tab::new_untitled(id, stamp, key);
             self.active = 0;
             self.content = text_editor::Content::new();
             self.status = None;
@@ -281,8 +316,14 @@ impl Editor {
                     return self.prompt_save_active(pending);
                 }
                 match pending {
-                    Pending::Exit { .. } => iced::exit(),
-                    Pending::SwitchRenderer { .. } => self.switch_renderer(),
+                    Pending::Exit { .. } => {
+                        self.cleanup_all_backups_sync();
+                        iced::exit()
+                    }
+                    Pending::SwitchRenderer { .. } => {
+                        self.cleanup_all_backups_sync();
+                        self.switch_renderer()
+                    }
                     Pending::CloseTab(_) => Task::none(),
                 }
             }

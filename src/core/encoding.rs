@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 /// Number of leading bytes (UTF-8) or code units (UTF-16) inspected for NUL to reject binary files.
 const BINARY_SNIFF_LEN: usize = 8192;
 const UTF8_BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
@@ -10,7 +12,7 @@ const UTF16_LE_BOM: &[u8] = &[0xFF, 0xFE];
 const UTF16_BE_BOM: &[u8] = &[0xFE, 0xFF];
 
 /// Supported text file encodings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Encoding {
     #[default]
     Utf8,
@@ -32,7 +34,7 @@ impl Encoding {
 }
 
 /// Line ending style for a document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LineEnding {
     CrLf,
     Lf,

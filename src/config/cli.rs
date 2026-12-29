@@ -15,6 +15,16 @@ pub fn path_args() -> Vec<PathBuf> {
     parse_paths(std::env::args().skip(1))
 }
 
+/// Whether `--no-restore` was passed (skips startup backup recovery for benchmarks/tests).
+pub fn no_restore_from_args() -> bool {
+    parse_no_restore(std::env::args().skip(1))
+}
+
+/// Optional `--backup-dir <path>` override (primarily for isolated recovery tests).
+pub fn backup_dir_from_args() -> Option<PathBuf> {
+    parse_backup_dir(std::env::args().skip(1))
+}
+
 /// Extract a `--renderer` override from an iterator of argument strings.
 pub fn parse_renderer<I, S>(args: I) -> Option<Renderer>
 where
@@ -34,6 +44,39 @@ where
     None
 }
 
+/// Check whether `--no-restore` is present in an argument list.
+pub fn parse_no_restore<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter().any(|a| a.as_ref() == "--no-restore")
+}
+
+/// Extract an optional `--backup-dir <path>` or `--backup-dir=<path>` override.
+pub fn parse_backup_dir<I, S>(args: I) -> Option<PathBuf>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
+        let a = arg.as_ref();
+        if let Some(v) = a.strip_prefix("--backup-dir=")
+            && !v.is_empty()
+        {
+            return Some(PathBuf::from(v));
+        }
+        if a == "--backup-dir" {
+            return iter
+                .next()
+                .map(|v| PathBuf::from(v.as_ref()))
+                .filter(|p| !p.as_os_str().is_empty());
+        }
+    }
+    None
+}
+
 /// Extract positional path arguments, skipping known flags and their values.
 pub fn parse_paths<I, S>(args: I) -> Vec<PathBuf>
 where
@@ -44,7 +87,7 @@ where
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         let a = arg.as_ref();
-        if a == "--renderer" {
+        if a == "--renderer" || a == "--backup-dir" {
             let _ = iter.next();
             continue;
         }

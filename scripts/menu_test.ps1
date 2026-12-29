@@ -43,7 +43,7 @@ $file = Join-Path $dir "sample.txt"
 $original = "original line 1`r`noriginal line 2`r`n"
 [IO.File]::WriteAllText($file, $original)
 
-$p = Start-Process target\release\lite-editor.exe -ArgumentList "--renderer", "cpu", "`"$dir`"", "`"$file`"" -PassThru
+$p = Start-Process target\release\lite-editor.exe -ArgumentList "--renderer", "cpu", "--no-restore", "`"$dir`"", "`"$file`"" -PassThru
 Start-Sleep 3; $p.Refresh(); $h = $p.MainWindowHandle
 [M]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x0003) | Out-Null
 

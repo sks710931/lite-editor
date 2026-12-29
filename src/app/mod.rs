@@ -1,6 +1,7 @@
 //! Application state machine, subscriptions, and iced bootstrap.
 
 mod actions;
+mod backup;
 pub(crate) mod find;
 mod format;
 pub(crate) mod goto;
@@ -17,6 +18,7 @@ use self::find::FindState;
 use self::goto::GotoState;
 use self::tabs::Tab;
 use crate::config::{Renderer, Settings};
+use crate::core::backup as backup_core;
 use crate::core::commands::{self, Command};
 use crate::core::encoding::{Encoding, LineEnding};
 use crate::core::explorer::Explorer;
@@ -25,13 +27,37 @@ use crate::core::tabs::TabId;
 use crate::platform::{dialogs, menu, process};
 use crate::ui;
 
+/// Startup configuration passed from `main.rs` into [`run`].
+pub struct LaunchOptions {
+    pub settings: Settings,
+    pub active_renderer: Renderer,
+    pub paths: Vec<PathBuf>,
+    pub restore_backups: bool,
+    pub backup_dir: Option<PathBuf>,
+}
+
 /// Launch the iced application window.
-pub fn run(settings: Settings, active_renderer: Renderer, paths: Vec<PathBuf>) -> iced::Result {
-    iced_graphics::text::editor::set_default_tab_width(u16::from(settings.indent_width));
+pub fn run(options: LaunchOptions) -> iced::Result {
+    iced_graphics::text::editor::set_default_tab_width(u16::from(options.settings.indent_width));
     // Search highlighting is stateless; restrict `highlight()` to the visible viewport.
     iced_graphics::text::editor::set_viewport_only_highlight(true);
+    let LaunchOptions {
+        settings,
+        active_renderer,
+        paths,
+        restore_backups,
+        backup_dir,
+    } = options;
     iced::application(
-        move || Editor::new(settings.clone(), active_renderer, paths.clone()),
+        move || {
+            Editor::new(
+                settings.clone(),
+                active_renderer,
+                paths.clone(),
+                restore_backups,
+                backup_dir.clone(),
+            )
+        },
         Editor::update,
         Editor::view,
     )
@@ -84,6 +110,11 @@ pub struct Editor {
     /// Explorer scroll offset and viewport height, for rendering only visible rows.
     pub(crate) tree_scroll: f32,
     pub(crate) tree_view_h: f32,
+    /// Directory for debounced hot-exit backups (`%APPDATA%\LiteEditor\backups\` by default).
+    pub(super) backup_dir: Option<PathBuf>,
+    /// True if `--backup-dir` was explicitly passed on the CLI (propagated across relaunch).
+    pub(super) custom_backup_dir: bool,
+    pub(super) backup_nonce: u64,
 }
 
 /// All events handled by [`Editor::update`].
@@ -107,6 +138,9 @@ pub enum Message {
     FileLoaded(Result<LoadedFile, String>),
     Saved(TabId, Result<(PathBuf, u64), String>, u64, LineEnding),
     Formatted(TabId, u64, Result<String, String>),
+    BackupTick,
+    BackupWritten(TabId, u64, Result<(), String>),
+    BackupCleaned,
     ToggleLineEnding,
     ToggleIndentMode,
     GotoChanged(String),
@@ -132,13 +166,19 @@ impl Editor {
         settings: Settings,
         active_renderer: Renderer,
         paths: Vec<PathBuf>,
+        restore_backups: bool,
+        backup_dir_override: Option<PathBuf>,
     ) -> (Self, Task<Message>) {
+        let custom_backup_dir = backup_dir_override.is_some();
+        let backup_dir = backup_dir_override.or_else(backup_core::default_backup_dir);
+        let initial_key = backup_core::new_backup_key(std::process::id(), 1, 1);
+
         let mut editor = Self {
             settings,
             active_renderer,
             hwnd: None,
             explorer: None,
-            tabs: vec![Tab::new_untitled(1, 1)],
+            tabs: vec![Tab::new_untitled(1, 1, initial_key)],
             active: 0,
             next_tab_id: 2,
             use_counter: 1,
@@ -150,7 +190,14 @@ impl Editor {
             find: FindState::default(),
             tree_scroll: 0.0,
             tree_view_h: 1200.0,
+            backup_dir,
+            custom_backup_dir,
+            backup_nonce: 2,
         };
+
+        if restore_backups {
+            editor.restore_startup_backups();
+        }
 
         // Find the native window handle so the menu bar can be attached to it.
         let mut tasks = vec![
@@ -162,10 +209,13 @@ impl Editor {
                 .map(Message::WindowReady),
         ];
 
-        // Paths from the command line: a folder sets the explorer root, a file is opened.
+        // Paths from the command line: a folder sets the explorer root, a file is opened
+        // (unless a restored unsaved backup already opened that path).
         for path in paths {
             if path.is_dir() {
                 editor.set_folder(path);
+            } else if let Some(idx) = editor.find_tab_by_path(&path) {
+                editor.activate_tab(idx);
             } else {
                 tasks.push(Task::perform(file_io::load_file(path), Message::FileLoaded));
             }
@@ -258,6 +308,7 @@ impl Editor {
         Subscription::batch([
             menu::events().map(Message::Command),
             window::close_requests().map(|_| Message::CloseRequested),
+            self.backup_subscription(),
             special_keys,
             // Only key presses no widget handled reach here. The editor handles
             // Ctrl+C/X/V/A itself while focused; everything else comes to us.

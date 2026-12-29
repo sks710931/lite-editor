@@ -67,6 +67,7 @@ impl Editor {
                     if let Some(snap) = self.active_tab_mut().history.undo(current) {
                         self.restore(snap);
                         self.enforce_undo_budget();
+                        return self.sync_tab_backup(self.active);
                     }
                 }
                 Task::none()
@@ -77,14 +78,15 @@ impl Editor {
                     if let Some(snap) = self.active_tab_mut().history.redo(current) {
                         self.restore(snap);
                         self.enforce_undo_budget();
+                        return self.sync_tab_backup(self.active);
                     }
                 }
                 Task::none()
             }
             Command::Cut => match self.content.selection() {
                 Some(sel) => {
-                    self.apply_edit(Edit::Delete);
-                    iced::clipboard::write(sel)
+                    let task = self.apply_edit(Edit::Delete);
+                    Task::batch([task, iced::clipboard::write(sel)])
                 }
                 None => Task::none(),
             },
@@ -93,14 +95,8 @@ impl Editor {
                 None => Task::none(),
             },
             Command::Paste => iced::clipboard::read().map(Message::PasteText),
-            Command::Indent => {
-                self.apply_indent(true);
-                Task::none()
-            }
-            Command::Unindent => {
-                self.apply_indent(false);
-                Task::none()
-            }
+            Command::Indent => self.apply_indent(true),
+            Command::Unindent => self.apply_indent(false),
             Command::FormatDocument => self.format_document(),
             Command::SelectAll => {
                 self.active_tab_mut().history.observe(&Action::SelectAll);
@@ -136,7 +132,7 @@ impl Editor {
     }
 
     /// Apply an edit, recording undo history first.
-    pub(super) fn apply_edit(&mut self, edit: Edit) {
+    pub(super) fn apply_edit(&mut self, edit: Edit) -> Task<Message> {
         let active = self.active;
         let Self { tabs, content, .. } = self;
         let history = &mut tabs[active].history;
@@ -157,9 +153,10 @@ impl Editor {
                 history::MAX_HISTORY_BYTES / (1024 * 1024),
             ));
         }
+        self.sync_tab_backup(self.active)
     }
 
-    fn apply_indent(&mut self, indent: bool) {
+    fn apply_indent(&mut self, indent: bool) -> Task<Message> {
         let cfg = IndentConfig {
             insert_spaces: self.settings.insert_spaces,
             width: self.settings.indent_width,
@@ -182,7 +179,7 @@ impl Editor {
                     history::MAX_HISTORY_BYTES / (1024 * 1024),
                 ));
             }
-            return;
+            return self.sync_tab_backup(self.active);
         }
 
         let text = self.content.text();
@@ -193,7 +190,7 @@ impl Editor {
             indent::unindent_text(&text, sel, cfg)
         };
         if !result.changed {
-            return;
+            return Task::none();
         }
         let top_line = gfx_editor::last_viewport_metrics()
             .visible_lines
@@ -213,6 +210,7 @@ impl Editor {
                 history::MAX_HISTORY_BYTES / (1024 * 1024),
             ));
         }
+        self.sync_tab_backup(self.active)
     }
 
     fn restore(&mut self, snap: Snapshot) {
