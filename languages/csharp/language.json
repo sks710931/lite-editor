@@ -27,5 +27,10 @@
     "root_markers": ["global.json", "Directory.Build.props"],
     "initialization_options": null
   },
-  "syntax": null
+  "syntax": {
+    "grammar": { "library": "grammar.dll", "symbol": "tree_sitter_c_sharp" },
+    "highlights": "highlights.scm",
+    "injections": null,
+    "locals": null
+  }
 }

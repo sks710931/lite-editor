@@ -26,6 +26,25 @@ impl Editor {
         gfx_editor::set_capture_highlight_window(self.syntax.snapshot().is_active());
     }
 
+    /// Unload any cached `grammar.dll` no longer used by any open tab (`F8.5`, `R1.2.8`).
+    pub(super) fn prune_unused_grammars(&mut self) {
+        if !self.settings.syntax_highlighting {
+            self.syntax.retain_languages(|_| false);
+            return;
+        }
+        let languages = &self.languages;
+        let tabs = &self.tabs;
+        self.syntax.retain_languages(|lang_id| {
+            tabs.iter().any(|tab| {
+                tab.doc
+                    .path
+                    .as_deref()
+                    .and_then(|p| languages.for_path(p))
+                    .is_some_and(|pack| pack.manifest.id == lang_id)
+            })
+        });
+    }
+
     /// Perform an `Edit` on `self.content` and apply an incremental [`EditDelta`] to `self.syntax`.
     pub(super) fn perform_edit_with_syntax(&mut self, edit: Edit) {
         let pre = capture_pre_edit(&self.content, &edit);

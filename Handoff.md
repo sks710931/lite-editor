@@ -11,7 +11,8 @@ Concise context summary for continuing work in a new session (e.g., Antigravity 
 - **Top Requirement (`R1`):** Lowest possible memory usage outranks every other feature.
 - **MVP Status:** **All P0 MVP requirements are `✅` complete** (`0` open `P0-mvp` issues) and verified well below every `R1.1` memory budget.
 
-### Recent Milestones (`git log`)
+### Recent Milestones (`git log` + uncommitted working tree)
+- *Working tree* — **11 external grammar packs, `FreeLibrary` unloading, `R1.2.8` cache audit & portable `.zip` (`#26`, `#53`, `#50`, `#54`):** Added Python, JS/JSX, TS, TSX, Markdown, C, C++, and C# `grammar.dll` + `highlights.scm` packs (`+0.00 MB` on `lite-editor.exe`, `5.02 MB` portable `lite-editor-windows-x64.zip` via `scripts/package_release.ps1`), automatic `FreeLibrary` unloading when tabs close + `MAX_LOADED_GRAMMARS = 8` LRU cap, and full `R1.2.8` bounded-cache caps + `tests/bounded_caches_test.rs`.
 - `495dec8` — **Model B external grammar DLLs (`#32`) & 4-editor empirical benchmark:** Removed all compiled-in Tree-sitter grammar crates from `lite-editor.exe` (`9.55 MB` → **`8.51 MB`**), added Win32 `LoadLibraryW`/`GetProcAddress`/`FreeLibrary` dynamic loader (`src/platform/dynlib.rs`), `scripts/build_grammars.ps1`, and `scripts/compare_editors.ps1`.
 - `2955278` — **10 MB typing latency benchmark & CI memory gate (`#51`, `#49`):** Added `examples/typing_latency.rs`, `scripts/memory_baseline.json`, `scripts/memory_gate.ps1`, and `.github/workflows/ci.yml`.
 - `37bf1c2` — **Declarative language packs, lazy viewport Tree-sitter highlighting & clean-tab reuse (`#11`, `#12`):** Added `src/plugins/`, `src/syntax/`, `src/ui/editor_highlighter.rs`, 28 `languages/<id>/language.json` manifests, clean-tab reuse on file open, and `Close Folder` tab cleanup.
@@ -37,9 +38,9 @@ Concise context summary for continuing work in a new session (e.g., Antigravity 
      1. Embedded fallback metadata
      2. Portable `<exe_dir>\languages\` (or `./languages` in dev)
      3. User `%APPDATA%\LiteEditor\languages\` (drop-in packs & overrides, zero rebuild)
-   - External `languages/<id>/grammar.dll` + `highlights.scm` (`MAX_QUERY_BYTES = 256 KB`) load strictly on first open of a matching file.
-   - **RAII `FreeLibrary` safety:** Struct fields in `SnapshotMode::Full`, `ActiveState::Full`, and `CompiledSyntax` are ordered so `Tree` → `Query` → `Language` always drop **before** `GrammarLibrary` calls `FreeLibrary`.
-   - Built DLLs (`languages/*/*.dll`) are gitignored; compile and stage them into `target\release\languages\` via `powershell -File scripts/build_grammars.ps1` (requires MSVC `cl.exe`). Currently compiled packs: **`rust` (`1,095 KB`)**, **`json` (`14 KB`)**, **`toml` (`30.5 KB`)**.
+   - External `languages/<id>/grammar.dll` + `highlights.scm` (`MAX_QUERY_BYTES = 256 KB`) load strictly on first open of a matching file, unload automatically via `FreeLibrary` when the last tab of a language closes (`Editor::prune_unused_grammars`), and enforce a bounded LRU cap (`MAX_LOADED_GRAMMARS = 8`).
+   - **RAII `FreeLibrary` safety:** Struct fields in `SyntaxSession` (`parser` → `state` → `registry`), `SnapshotMode::Full`, `ActiveState::Full`, and `CompiledSyntax` are ordered so `Parser` → `Tree` → `Query` → `Language` always drop **before** `GrammarLibrary` calls `FreeLibrary`.
+   - Built DLLs (`languages/*/*.dll`) are gitignored; compile and stage all 11 packs (`rust`, `json`, `toml`, `python`, `javascript`, `typescript`, `tsx`, `markdown`, `c`, `cpp`, `csharp`) via `powershell -File scripts/build_grammars.ps1`, and package the standalone `5.02 MB` portable distribution (`target\dist\lite-editor-windows-x64.zip`) via `powershell -File scripts/package_release.ps1`.
 
 ---
 
@@ -89,22 +90,18 @@ powershell -ExecutionPolicy Bypass -File scripts/menu_test.ps1
 
 ## 5. Open P1 Roadmap (Suggested Next Targets)
 
-All 37 open issues (`P1` and `P2`) are mapped in [Requirements.md](Requirements.md). High-value **P1** next steps:
+All 33 open issues (`P1` and `P2`) are mapped in [Requirements.md](Requirements.md) (Track 1: Model B Language Ecosystem & Packaging `#26`, `#50`, `#53`, `#54` is now `✅` complete). High-value **P1** next steps:
 
-1. **Model B Language Ecosystem & Packaging (natural follow-ups to `#32`):**
-   - **[#26](https://github.com/sks710931/lite-editor/issues/26) (`F5.4`):** Build & bundle external `grammar.dll` + `highlights.scm` packs for **Python, JavaScript/TypeScript/TSX, Markdown, and C/C++** (plus optional C#) — zero `lite-editor.exe` size increase.
-   - **[#53](https://github.com/sks710931/lite-editor/issues/53) (`F8.5`) & [#50](https://github.com/sks710931/lite-editor/issues/50) (`R1.2.8`):** Reference-count / evict unused `grammar.dll` libraries (`FreeLibrary`) when the last tab of a language closes, and complete the bounded-caches audit.
-   - **[#54](https://github.com/sks710931/lite-editor/issues/54) (`F12.5`):** Automated portable `.zip` release packaging (`lite-editor.exe` + prebuilt `languages/`).
-2. **Everyday Editing & Formatting Quick Wins:**
+1. **Everyday Editing & Formatting Quick Wins:**
    - **[#17](https://github.com/sks710931/lite-editor/issues/17) (`F2.5`):** Toggle line comment (`Ctrl+/`) using `comments.line` already present in `language.json`.
    - **[#18](https://github.com/sks710931/lite-editor/issues/18) (`F2.6`):** Duplicate, move, and delete line shortcuts (`Shift+Alt+↓`, `Alt+↑/↓`, `Ctrl+Shift+K`).
    - **[#19](https://github.com/sks710931/lite-editor/issues/19) (`F2.7`):** Bracket matching & auto-closing pairs.
    - **[#27](https://github.com/sks710931/lite-editor/issues/27) (`F6.3`) & [#52](https://github.com/sks710931/lite-editor/issues/52) (`F11.6`):** Opt-in Format on Save & Settings UI (`Ctrl+,`).
-3. **Workspace Navigation & Display:**
+2. **Workspace Navigation & Display:**
    - **[#21](https://github.com/sks710931/lite-editor/issues/21) (`F3.5`) & [#20](https://github.com/sks710931/lite-editor/issues/20) (`F3.4`):** Quick Open (`Ctrl+P`) and streaming Search in Files honoring `.gitignore`.
    - **[#22](https://github.com/sks710931/lite-editor/issues/22)–[#25](https://github.com/sks710931/lite-editor/issues/25) (`F4.5–F4.8`):** Word wrap (`Alt+Z`), font zoom (`Ctrl+=`/`Ctrl+-`), light/Windows theme, resizable/toggleable sidebar (`Ctrl+B`).
    - **[#15](https://github.com/sks710931/lite-editor/issues/15) & [#16](https://github.com/sks710931/lite-editor/issues/16) (`F1.6–F1.7`):** Disk change detection/reload & recent files/session restore.
-4. **Explorer, On-Demand Git & On-Demand LSP:**
+3. **Explorer, On-Demand Git & On-Demand LSP:**
    - **Explorer:** `#37`, `#38`, `#39` (`F10.2–F10.4`)
    - **Git CLI (on-demand):** `#33`, `#34`, `#35`, `#36` (`F9.1–F9.4`)
    - **LSP (on-demand):** `#28`, `#29`, `#30`, `#31` (`F7.1–F7.4`)

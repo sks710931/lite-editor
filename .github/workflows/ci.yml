@@ -47,3 +47,13 @@ jobs:
 
       - name: Run R1 memory & typing latency gate
         run: powershell -File scripts/memory_gate.ps1
+
+      - name: Package & smoke-verify portable Windows x64 .zip (#54)
+        run: powershell -File scripts/package_release.ps1 -SkipBuild
+
+      - name: Upload portable Windows x64 release zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: lite-editor-windows-x64
+          path: target/dist/lite-editor-windows-x64.zip
+          if-no-files-found: error

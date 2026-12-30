@@ -50,10 +50,12 @@ impl Editor {
         ])
     }
 
-    /// Close the Find / Replace bar and return focus to the editor.
+    /// Close the Find / Replace bar, release cached match ranges (`R1.2.8`), and focus editor.
     pub(super) fn close_find(&mut self) -> Task<Message> {
         self.find.open = false;
         self.find.error = None;
+        self.find.results = SearchResults::default();
+        self.find.active = None;
         operation::focus(EDITOR_INPUT_ID)
     }
 

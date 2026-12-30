@@ -44,6 +44,14 @@ impl SyntaxToken {
             "string.special.key" => return Some(Self::Property),
             "string.escape" | "escape" => return Some(Self::Escape),
             "constant.builtin" | "boolean" => return Some(Self::Boolean),
+            "tag.delimiter" => return Some(Self::Punctuation),
+            "tag.attribute" => return Some(Self::Attribute),
+            "text.title" | "markup.heading" => return Some(Self::BuiltinVar),
+            "text.literal" | "markup.raw" => return Some(Self::String),
+            "text.uri" | "markup.link.url" => return Some(Self::Macro),
+            "text.reference" | "markup.link" | "markup.link.label" => return Some(Self::Type),
+            "text.emphasis" | "markup.italic" => return Some(Self::DocComment),
+            "text.strong" | "markup.bold" => return Some(Self::Function),
             _ => {}
         }
 
@@ -52,7 +60,7 @@ impl SyntaxToken {
             "comment" => Some(Self::Comment),
             "keyword" => Some(Self::Keyword),
             "function" | "method" => Some(Self::Function),
-            "type" => Some(Self::Type),
+            "type" | "module" | "namespace" => Some(Self::Type),
             "constructor" => Some(Self::Constructor),
             "string" => Some(Self::String),
             "number" => Some(Self::Number),
@@ -60,8 +68,9 @@ impl SyntaxToken {
             "property" | "field" => Some(Self::Property),
             "attribute" => Some(Self::Attribute),
             "label" => Some(Self::Label),
+            "tag" => Some(Self::BuiltinVar),
             "operator" => Some(Self::Operator),
-            "punctuation" => Some(Self::Punctuation),
+            "punctuation" | "delimiter" => Some(Self::Punctuation),
             _ => None,
         }
     }
@@ -71,8 +80,9 @@ impl SyntaxToken {
         match self {
             Self::Punctuation | Self::Operator => 1,
             Self::String | Self::Comment => 2,
-            Self::Type | Self::Keyword | Self::Number | Self::Boolean => 3,
-            Self::Property
+            Self::Keyword | Self::Number | Self::Boolean => 3,
+            Self::Type
+            | Self::Property
             | Self::Function
             | Self::Constructor
             | Self::Constant

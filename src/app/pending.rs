@@ -75,5 +75,6 @@ impl Editor {
         self.tree_scroll = 0.0;
         self.status = None;
         self.on_active_tab_changed();
+        self.prune_unused_grammars();
     }
 }

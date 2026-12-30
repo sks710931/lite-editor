@@ -151,7 +151,7 @@ impl Highlighter for EditorHighlighter {
         }
         if syntax_changed {
             self.cached_revision = 0;
-            self.cached_lines.clear();
+            self.cached_lines = Vec::new();
         }
         self.dirty_line = if self.is_active() { 0 } else { usize::MAX };
         self.line_cursor = 0;

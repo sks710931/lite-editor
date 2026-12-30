@@ -168,8 +168,11 @@ impl Editor {
                         if !tab.is_modified() {
                             cleanup = self.remove_tab_backup_async(idx);
                         }
-                        if idx == self.active && path_changed {
-                            self.sync_active_syntax();
+                        if path_changed {
+                            if idx == self.active {
+                                self.sync_active_syntax();
+                            }
+                            self.prune_unused_grammars();
                         }
                     }
                     self.status = Some(format!("Saved {}", path.display()));

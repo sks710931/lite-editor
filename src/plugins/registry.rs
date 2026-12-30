@@ -10,6 +10,8 @@ use super::validate::{
 
 /// Fallback status-bar display label when no language pack matches a file.
 pub const PLAIN_TEXT_LABEL: &str = "Plain Text";
+/// Hard cap on the number of registered language pack manifests (`R1.2.8`).
+pub const MAX_LANGUAGE_PACKS: usize = 256;
 
 /// Registered language pack metadata plus its optional on-disk directory (`F8.1`, `F8.2`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,9 +219,27 @@ impl LanguageRegistry {
 
         let mut errors = Vec::new();
         for dir in dirs {
-            if let Err(err) = self.register_dir(&dir) {
-                errors.push((dir, err));
+            let manifest = match load_manifest_file(&dir) {
+                Ok(m) => m,
+                Err(err) => {
+                    errors.push((dir, err));
+                    continue;
+                }
+            };
+            if self.packs.len() >= MAX_LANGUAGE_PACKS && !self.packs.contains_key(&manifest.id) {
+                errors.push((
+                    dir,
+                    ManifestError::InvalidField {
+                        field: "id",
+                        message: format!(
+                            "language pack limit ({MAX_LANGUAGE_PACKS}) reached; skipped '{}'",
+                            manifest.id
+                        ),
+                    },
+                ));
+                continue;
             }
+            self.register(manifest, Some(dir));
         }
         errors
     }

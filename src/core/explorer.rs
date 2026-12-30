@@ -7,6 +7,11 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+/// Maximum directory entries cached per expanded folder to prevent OOM on multi-million-file folders (`R1.2.8`).
+pub const MAX_ENTRIES_PER_DIR: usize = 50_000;
+/// Maximum simultaneously expanded subdirectories retained in the tree cache (`R1.2.8`).
+pub const MAX_EXPANDED_DIRS: usize = 512;
+
 #[derive(Debug, Clone)]
 pub struct Entry {
     pub name: String,
@@ -55,6 +60,11 @@ impl Explorer {
             self.expanded.retain(|p| !p.starts_with(dir));
             Ok(())
         } else {
+            if self.expanded.len() >= MAX_EXPANDED_DIRS {
+                return Err(format!(
+                    "Too many folders expanded (limit {MAX_EXPANDED_DIRS}); collapse unused folders first"
+                ));
+            }
             let entries = read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             self.children.insert(dir.to_path_buf(), entries);
             self.expanded.insert(dir.to_path_buf());
@@ -101,6 +111,7 @@ impl Explorer {
 fn read_dir(dir: &Path) -> std::io::Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = std::fs::read_dir(dir)?
         .filter_map(Result::ok)
+        .take(MAX_ENTRIES_PER_DIR)
         .map(|e| {
             let path = e.path();
             // file_type() doesn't follow symlinks; fall back to metadata for links.

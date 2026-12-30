@@ -47,10 +47,44 @@ Chronological memory and startup benchmark log tracked after every completed cod
 | 2026-12-30 13:05 | Clean-tab reuse on open + `Close Folder` closes all tabs | 9.55 | 24.8 / 10.2 | 26.9 / 10.8 | 25.3 / 11.3 | 67.3 / 55.2 | 220.7 / 322.1 | 419 ms | **0.0 MB delta**; +0.00 MB exe; `menu_test.ps1` 37/37 |
 | 2026-12-30 13:21 | `#51` & `#49`: 10 MB typing latency (`p95 6.44 ms`) + PR R1 memory gate | 9.55 | 24.5 / 10.1 | 27.1 / 10.9 | 26.5 / 12.2 | 67.9 / 56.2 | 221.2 / 322.6 | 730 ms | **TaskMgr Priv WS: 8.6 / 9.1 / 49.4 MB**; `memory_gate.ps1` PASS |
 | 2026-12-30 14:22 | `#32`: Model B external `grammar.dll` packs (`0` compiled-in grammars) | **8.51** | 24.8 / 10.2 | 27.1 / 11.0 | 25.7 / 12.1 | 68.1 / 56.0 | 220.8 / 322.0 | 468 ms | **−1.04 MB exe**; **TaskMgr Priv WS: 7.8 / 9.2 / 49.4 MB**; typing `p95 5.47 ms` |
+| 2026-12-30 15:11 | `#26`, `#53`, `#50`, `#54`: 11 external `grammar.dll` packs, `FreeLibrary` unload, cache caps & portable `.zip` | **8.51** | 24.8 / 10.2 | 27.2 / 11.0 | 26.6 / 12.3 | 67.3 / 55.2 | 220.8 / 322.1 | 621 ms | **+0.00 MB exe** (`5.02 MB` zip w/ 11 DLLs); **TaskMgr Priv WS: 7.9 / 10.0 / 49.6 MB**; `+0.4–1.3 MB`/grammar (`F5.5` ✅) |
 
 ---
 
 ## Latest Run Detail
+
+### 2026-12-30 15:11 — `#26` (`[F5.4]`), `#53` (`[F8.5]`), `#50` (`[R1.2.8]`), & `#54` (`[F12.5]`): 11 Bundled External Grammar Packs, `FreeLibrary` Tab-Close/LRU Unloading, Bounded-Caches Audit & Portable `.zip` Release
+- **Exe size & Portable Archive:** **`8.51 MB`** (`+0.00 MB` vs `8.51 MB`, limit `≤ 15.0 MB` ✅); `scripts/package_release.ps1` produces `target/dist/lite-editor-windows-x64.zip` (**`5.02 MB`** compressed archive bundling `lite-editor.exe`, 28 `language.json` manifests, and 11 external `grammar.dll` + `highlights.scm` packs: `rust`, `json`, `toml`, `python`, `javascript`/JSX, `typescript`, `tsx`, `markdown`, `c`, `cpp`, `csharp`).
+- **Tests:** `cargo test` **87/87** across 16 integration test suites (new `tests/bounded_caches_test.rs` + expanded 11-language & OS-level `FreeLibrary` checks in `tests/syntax_test.rs`), `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/package_release.ps1` 2/2 standalone + bare-exe smoke checks PASS, `scripts/menu_test.ps1` 37/37 PASS, `scripts/real_file_test.ps1 -Renderers cpu` PASS (`findDelta +1.6 MB`), `scripts/memory_gate.ps1` PASS.
+- **Task Manager Private Working Set (`R1.1` & `F5.5` per-grammar overhead):**
+  - **Empty window (`0` DLLs loaded):** **`7.9 MB`** (`≤ 10.0 MB` ✅, hard `20.0 MB`)
+  - **Folder + `src\main.rs` (`rust/grammar.dll` loaded):** **`10.0 MB`** (`≤ 15.0 MB` ✅, hard `25.0 MB`)
+  - **10 MB Rust file (`10mb.rs`):** **`49.6 MB`** (`≤ 60.0 MB` ✅, hard `80.0 MB`)
+  - **`F5.5` per-grammar Private WS delta (vs `7.7 MB` empty sample baseline, budget `≤ +3.0 MB`):** Python `8.2 MB` (**`+0.5 MB`**), TSX `8.4 MB` (**`+0.7 MB`**), C++ `9.0 MB` (**`+1.3 MB`**), C# `8.1 MB` (**`+0.4 MB`**) — all `≤ 3.0 MB` ✅.
+- **10 MB Typing & Scroll Latency (`R1.3.2`, `examples/typing_latency.rs --assert`):**
+  - **Char Insert:** `p50 = 6.38 ms`, **`p95 = 8.62 ms`**, `p99 = 9.74 ms` (`≤ 16.0 ms` ✅)
+  - **Enter:** `p50 = 7.26 ms`, **`p95 = 8.48 ms`**, `p99 = 9.08 ms` (`≤ 16.0 ms` ✅)
+  - **Backspace:** `p50 = 6.43 ms`, **`p95 = 9.32 ms`**, `p99 = 9.78 ms` (`≤ 16.0 ms` ✅)
+  - **Scroll:** `p50 = 2.23 ms`, **`p95 = 3.79 ms`**, `p99 = 5.34 ms` (`≤ 16.0 ms` ✅)
+- **Results (`scripts/bench.ps1 -Renderers cpu`):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window (`0` DLLs loaded) | 24.8 | 10.2 | 24.8 | 540 | 0.0 MB |
+| CPU | Folder: project root | 24.9 | 10.3 | 24.9 | 154 | +0.8 MB |
+| CPU | Folder: 5,000 files, flat | 26.6 | 12.3 | 26.6 | 158 | +0.9 MB |
+| CPU | Folder + `src\main.rs` (`rust/grammar.dll`) | 27.2 | 11.0 | 27.2 | 386 | +0.1 MB |
+| CPU | 10 small tabs | 26.2 | 10.2 | 26.4 | 483 | −0.1 MB |
+| CPU | 1 MB file (`1mb.rs`) | 31.6 | 16.6 | 31.6 | 376 | −0.1 MB |
+| CPU | 10 MB file (`10mb.rs`) | 67.3 | 55.2 | 75.6 | 621 | −0.8 MB |
+| CPU | 50 MB file (`50mb.rs`) | 220.8 | 322.1 | 377.0 | 837 | 0.0 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.2 | 169.9 | 201.2 | 727 | −0.1 MB |
+
+- **Status:** All R1.1 budgets, R1.2.8 cache bounds, F5.5 per-grammar limits, and R1.3 targets sustained with `+0.00 MB` binary growth.
+
+---
+
+## Previous Run Detail
 
 ### 2026-12-30 14:22 — `#32` (`[F8.2 / R1.2.4]`) Model B Pivot: Lean `.exe` + External `grammar.dll` Language Packs
 - **Exe size:** **`8.51 MB`** (**`−1.04 MB`** vs `9.55 MB`; zero compiled-in grammar crates — `rust/grammar.dll` `1,095 KB`, `json/grammar.dll` `14 KB`, `toml/grammar.dll` `30.5 KB` loaded on demand via Win32 `LoadLibraryW` / `FreeLibrary`)

@@ -1,4 +1,4 @@
-//! Hybrid active-tab Tree-sitter session (`F5.2`, `F5.5`, `R1.1`).
+//! Hybrid active-tab Tree-sitter session (`F5.2`, `F5.5`, `F8.5`, `R1.1`).
 //!
 //! - Files `<= FULL_PARSE_MAX_BYTES` (`256 KB`, ~7,500 lines): maintain a full-document
 //!   [`Tree`] on the active tab only, updated incrementally via [`Tree::edit`] + [`InputEdit`].
@@ -77,7 +77,7 @@ impl SyntaxSnapshot {
     }
 
     /// Highlight `[start_line .. start_line + lines.len())` using either the incremental
-    /// full-document [`Tree`] or a fast transient parse of the viewport window (`> 2 MB`).
+    /// full-document [`Tree`] or a fast transient parse of the viewport window (`> 256 KB`).
     pub fn highlight_lines(
         &self,
         start_line: usize,
@@ -113,11 +113,24 @@ enum ActiveState {
     },
 }
 
-/// Active-document syntax session owning the lazy [`SyntaxRegistry`] and incremental [`Tree`].
+impl ActiveState {
+    fn language_id(&self) -> Option<&str> {
+        match self {
+            Self::Disabled => None,
+            Self::Full { compiled, .. } | Self::Windowed { compiled } => Some(&compiled.id),
+        }
+    }
+}
+
+/// Active-document syntax session owning the incremental [`Parser`]/[`Tree`] and [`SyntaxRegistry`].
+///
+/// Field declaration order is load-bearing for `FreeLibrary` safety: `parser` drops **first**
+/// (destroying any C external scanner while `state` and `registry` still pin `GrammarLibrary`),
+/// `state` drops **second** (`tree` before `compiled`), and `registry` drops **last**.
 pub struct SyntaxSession {
-    pub registry: SyntaxRegistry,
     parser: Option<Parser>,
     state: ActiveState,
+    pub registry: SyntaxRegistry,
     revision: u64,
 }
 
@@ -131,19 +144,34 @@ impl SyntaxSession {
     /// Create an idle session with zero grammars or parsers allocated (`R1.2.4`).
     pub fn new() -> Self {
         Self {
-            registry: SyntaxRegistry::new(),
             parser: None,
             state: ActiveState::Disabled,
+            registry: SyntaxRegistry::new(),
             revision: 0,
         }
     }
 
-    /// Drop any active [`Tree`] (e.g. when switching to a plain-text tab or disabling highlighting).
+    /// Canonical language ID currently active in this session, if any.
+    pub fn active_language_id(&self) -> Option<&str> {
+        self.state.language_id()
+    }
+
+    /// Drop any active [`Parser`] and [`Tree`] (e.g. when switching to plain text).
     pub fn clear(&mut self) {
+        self.parser = None;
         if !matches!(self.state, ActiveState::Disabled) {
             self.state = ActiveState::Disabled;
             self.bump_revision();
         }
+    }
+
+    /// Unload every cached `grammar.dll` for which `keep(language_id)` returns `false`,
+    /// safely tearing down the active `Parser`/`Tree` first if its language is evicted (`F8.5`).
+    pub fn retain_languages(&mut self, mut keep: impl FnMut(&str) -> bool) -> usize {
+        if self.active_language_id().is_some_and(|id| !keep(id)) {
+            self.clear();
+        }
+        self.registry.retain(keep)
     }
 
     /// Snapshot the current highlight state (`O(1)` atomic refcount clone on [`Tree`]).
@@ -173,6 +201,8 @@ impl SyntaxSession {
         line_count: usize,
         line_at: impl Fn(usize) -> Option<Cow<'a, str>>,
     ) {
+        // Tear down any previous `TSParser` while `self.state` still keeps its DLL mapped.
+        self.parser = None;
         if !enabled {
             self.clear();
             return;
@@ -236,6 +266,7 @@ impl SyntaxSession {
             .saturating_add(delta.inserted_bytes);
         if new_total > FULL_PARSE_MAX_BYTES {
             let compiled = Arc::clone(compiled);
+            self.parser = None;
             self.state = ActiveState::Windowed { compiled };
             self.bump_revision();
             return;

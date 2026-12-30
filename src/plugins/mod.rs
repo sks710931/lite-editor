@@ -13,7 +13,7 @@ pub use manifest::{
     CURRENT_SCHEMA_VERSION, CommentConfig, FormatterCommand, GrammarSource, LanguageManifest,
     LspConfig, MANIFEST_FILENAME, SyntaxConfig,
 };
-pub use registry::{LanguagePack, LanguageRegistry, PLAIN_TEXT_LABEL};
+pub use registry::{LanguagePack, LanguageRegistry, MAX_LANGUAGE_PACKS, PLAIN_TEXT_LABEL};
 pub use validate::{
     MAX_MANIFEST_BYTES, ManifestError, load_manifest_file, parse_manifest_str,
     validate_and_normalize, validate_pack_relative_path,

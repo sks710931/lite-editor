@@ -39,7 +39,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | R1.2.5 | **Viewport-proportional work:** only visible lines are shaped, highlighted and turned into widgets. Off-screen data is freed. | ✅ | — |
 | R1.2.6 | Every feature PR records its memory delta (`scripts/bench.ps1`). A regression above 10 % or over budget blocks the merge. | ✅ | — |
 | R1.2.7 | Any feature that adds more than 5 MB at idle must be off by default or explicitly approved. | ✅ | — |
-| R1.2.8 | Caches are bounded (size or count) and documented. No unbounded growth over a long session. | 🟡 | [#50](https://github.com/sks710931/lite-editor/issues/50) |
+| R1.2.8 | Caches are bounded (size or count) and documented. No unbounded growth over a long session. | ✅ | — |
 | R1.2.9 | External processes (LSP etc.) are reported separately from the editor's own memory, e.g. in an About or status view. | ⬜ | [#31](https://github.com/sks710931/lite-editor/issues/31) |
 
 ### R1.3 Related performance targets
@@ -111,7 +111,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | F5.1 | Tree-sitter highlighting, with the language detected from the file extension | P0 | ✅ | — |
 | F5.2 | Highlight only the visible range plus a margin; incremental reparse on edit | P0 | ✅ | — |
 | F5.3 | Grammars load lazily on first use as external shared libraries (`grammar.dll`) from language packs (F8); zero grammars compiled into `lite-editor.exe` | P0 | ✅ | — |
-| F5.4 | Bundled external language packs (`grammar.dll` + `highlights.scm`) at minimum: Rust, Python, JavaScript/TypeScript/TSX, JSON, TOML, Markdown, C/C++ | P1 | 🟡 (Rust, JSON, TOML) | [#26](https://github.com/sks710931/lite-editor/issues/26) |
+| F5.4 | Bundled external language packs (`grammar.dll` + `highlights.scm`) at minimum: Rust, Python, JavaScript/TypeScript/TSX, JSON, TOML, Markdown, C/C++ | P1 | ✅ (11 packs incl. C#) | — |
 | F5.5 | Memory: each loaded grammar ≤ 3 MB; highlighting state proportional to the viewport | P0 | ✅ | — |
 
 ## F6. Code formatting
@@ -141,7 +141,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | F8.2 | Packs live in external folders (`<exe_dir>\languages\` and `%APPDATA%\LiteEditor\languages\`); adding or overriding one needs no rebuild | P1 | ✅ | — |
 | F8.3 | No in-process scripting host. If code plugins are ever added, they run out of process or in a capped WASM sandbox with their own memory budget | P2 | ⬜ | [#44](https://github.com/sks710931/lite-editor/issues/44) |
 | F8.4 | VS Code extension compatibility is **not** a goal (it would need a Node.js host, against R1) | n/a | n/a | — |
-| F8.5 | Unload unused `grammar.dll` libraries (`FreeLibrary`) when no open tabs use that language or over a bounded cache cap | P1 | ⬜ | [#53](https://github.com/sks710931/lite-editor/issues/53) |
+| F8.5 | Unload unused `grammar.dll` libraries (`FreeLibrary`) when no open tabs use that language or over a bounded cache cap | P1 | ✅ | — |
 
 ## F9. Git
 
@@ -182,7 +182,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | F12.2 | Portable distribution: standalone core `.exe` (graceful plain-text fallback without packs) + portable folder/zip with `languages/`; installer optional | P0 | ✅ | — |
 | F12.3 | No data loss: atomic saves, an unsaved-changes prompt, and backup/hot-exit of unsaved buffers | P0 | ✅ | — |
 | F12.4 | Automated tests: unit tests, a headless editor memory test, a menu UI test, and memory benchmarks | P0 | ✅ | — |
-| F12.5 | Automated portable release `.zip` packaging (`lite-editor.exe` + prebuilt `languages/` packs) | P1 | ⬜ | [#54](https://github.com/sks710931/lite-editor/issues/54) |
+| F12.5 | Automated portable release `.zip` packaging (`lite-editor.exe` + prebuilt `languages/` packs) | P1 | ✅ | — |
 
 ---
 

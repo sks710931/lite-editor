@@ -7,15 +7,27 @@
 # Usage:
 #   powershell -File scripts\build_grammars.ps1
 #   powershell -File scripts\build_grammars.ps1 -Force
-param([switch]$Force)
+#   powershell -File scripts\build_grammars.ps1 -StageRelease
+param(
+  [switch]$Force,
+  [switch]$StageRelease
+)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 
 $grammars = @(
-  @{ Id = "rust"; Crate = "tree-sitter-rust";    Version = "0.24.2"; Symbol = "tree_sitter_rust" },
-  @{ Id = "json"; Crate = "tree-sitter-json";    Version = "0.24.8"; Symbol = "tree_sitter_json" },
-  @{ Id = "toml"; Crate = "tree-sitter-toml-ng"; Version = "0.7.0";  Symbol = "tree_sitter_toml" }
+  @{ Id = "rust";       Crate = "tree-sitter-rust";       Version = "0.24.2"; SubDir = "src";                      Symbol = "tree_sitter_rust" },
+  @{ Id = "json";       Crate = "tree-sitter-json";       Version = "0.24.8"; SubDir = "src";                      Symbol = "tree_sitter_json" },
+  @{ Id = "toml";       Crate = "tree-sitter-toml-ng";    Version = "0.7.0";  SubDir = "src";                      Symbol = "tree_sitter_toml" },
+  @{ Id = "python";     Crate = "tree-sitter-python";     Version = "0.25.0"; SubDir = "src";                      Symbol = "tree_sitter_python" },
+  @{ Id = "javascript"; Crate = "tree-sitter-javascript"; Version = "0.25.0"; SubDir = "src";                      Symbol = "tree_sitter_javascript" },
+  @{ Id = "typescript"; Crate = "tree-sitter-typescript"; Version = "0.23.2"; SubDir = "typescript\src";           Symbol = "tree_sitter_typescript" },
+  @{ Id = "tsx";        Crate = "tree-sitter-typescript"; Version = "0.23.2"; SubDir = "tsx\src";                  Symbol = "tree_sitter_tsx" },
+  @{ Id = "markdown";   Crate = "tree-sitter-md";         Version = "0.5.4";  SubDir = "tree-sitter-markdown\src"; Symbol = "tree_sitter_markdown" },
+  @{ Id = "c";          Crate = "tree-sitter-c";          Version = "0.24.2"; SubDir = "src";                      Symbol = "tree_sitter_c" },
+  @{ Id = "cpp";        Crate = "tree-sitter-cpp";        Version = "0.23.4"; SubDir = "src";                      Symbol = "tree_sitter_cpp" },
+  @{ Id = "csharp";     Crate = "tree-sitter-c-sharp";    Version = "0.25.1"; SubDir = "src";                      Symbol = "tree_sitter_c_sharp" }
 )
 
 function Find-VcVars64 {
@@ -28,30 +40,35 @@ function Find-VcVars64 {
   return $vcvars
 }
 
-function Resolve-GrammarSourceDir($crate, $version) {
+function Resolve-GrammarSourceDir($crate, $version, $subDir) {
   # 1. Check local Cargo registry cache first (instant, offline on developer machines)
-  $cargoHit = Get-ChildItem "$env:USERPROFILE\.cargo\registry\src\*\${crate}-${version}\src" -Directory -ErrorAction SilentlyContinue |
+  $cargoRoot = Get-ChildItem "$env:USERPROFILE\.cargo\registry\src\*\${crate}-${version}" -Directory -ErrorAction SilentlyContinue |
     Select-Object -First 1
-  if ($cargoHit -and (Test-Path (Join-Path $cargoHit.FullName "parser.c"))) {
-    return $cargoHit.FullName
+  if ($cargoRoot) {
+    $cargoSub = Join-Path $cargoRoot.FullName $subDir
+    if (Test-Path (Join-Path $cargoSub "parser.c")) {
+      return $cargoSub
+    }
   }
 
   # 2. Check cached extraction in target/grammar-src/
   $cacheRoot = Join-Path $root "target\grammar-src"
   New-Item -ItemType Directory -Force $cacheRoot | Out-Null
-  $extractedSrc = Join-Path $cacheRoot "${crate}-${version}\src"
+  $extractedSrc = Join-Path (Join-Path $cacheRoot "${crate}-${version}") $subDir
   if (Test-Path (Join-Path $extractedSrc "parser.c")) {
     return $extractedSrc
   }
 
   # 3. Download pinned .crate tarball from static.crates.io CDN and extract via built-in tar.exe
   $archive = Join-Path $cacheRoot "${crate}-${version}.crate"
-  $url = "https://static.crates.io/crates/$crate/${crate}-${version}.crate"
-  Write-Output "Downloading $url ..."
-  Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
+  if (-not (Test-Path $archive)) {
+    $url = "https://static.crates.io/crates/$crate/${crate}-${version}.crate"
+    Write-Output "Downloading $url ..."
+    Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
+  }
   & tar.exe -xzf $archive -C $cacheRoot
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $extractedSrc "parser.c"))) {
-    throw "Failed to extract $archive"
+    throw "Failed to extract $archive (missing $subDir\parser.c)"
   }
   return $extractedSrc
 }
@@ -64,13 +81,15 @@ foreach ($g in $grammars) {
   $packDir = Join-Path $root "languages\$($g.Id)"
   $outDll  = Join-Path $packDir "grammar.dll"
   if ((Test-Path $outDll) -and (-not $Force)) {
-    $kb = [math]::Round((Get-Item $outDll).Length / 1KB, 1)
-    Write-Output ("SKIP  languages/{0}/grammar.dll ({1} KB already built)" -f $g.Id, $kb)
+    if (-not $StageRelease) {
+      $kb = [math]::Round((Get-Item $outDll).Length / 1KB, 1)
+      Write-Output ("SKIP  languages/{0}/grammar.dll ({1} KB already built)" -f $g.Id, $kb)
+    }
     continue
   }
 
   if (-not $vcvars) { $vcvars = Find-VcVars64 }
-  $srcDir = Resolve-GrammarSourceDir $g.Crate $g.Version
+  $srcDir = Resolve-GrammarSourceDir $g.Crate $g.Version $g.SubDir
   $cFiles = @("`"" + (Join-Path $srcDir "parser.c") + "`"")
   $scanner = Join-Path $srcDir "scanner.c"
   if (Test-Path $scanner) { $cFiles += ("`"" + $scanner + "`"") }

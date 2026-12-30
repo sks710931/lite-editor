@@ -1,9 +1,9 @@
-//! Lazy external Tree-sitter `grammar.dll` and `highlights.scm` loader (`F5.3`, `F8.2`, `R1.2.4`).
+//! Lazy external Tree-sitter `grammar.dll` and `highlights.scm` loader (`F5.3`, `F8.2`, `F8.5`, `R1.2.4`, `R1.2.8`).
 //!
 //! Zero grammars are compiled into `lite-editor.exe` and zero DLLs or `.scm` files are
 //! loaded at startup. Each language pack's `grammar.dll` and `highlights.scm` are loaded
-//! strictly on first open of a matching file, with `FreeLibrary` called automatically
-//! when a [`CompiledSyntax`] is unloaded and dropped.
+//! strictly on first open of a matching file, bounded by [`MAX_LOADED_GRAMMARS`] (LRU)
+//! and unloaded via `FreeLibrary` when tabs close or entries are evicted.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -18,6 +18,10 @@ use crate::plugins::LanguagePack;
 
 /// Hard size cap (256 KB) on any `.scm` query file to bound heap allocations (`R1.2.8`).
 pub const MAX_QUERY_BYTES: u64 = 256 * 1024;
+/// Maximum number of `grammar.dll` libraries kept loaded simultaneously (`R1.2.8`, `F8.5`).
+pub const MAX_LOADED_GRAMMARS: usize = 8;
+/// Maximum cached negative lookups for missing/invalid on-disk packs (`R1.2.8`).
+pub const MAX_UNAVAILABLE_PACKS: usize = 64;
 
 /// Compiled Tree-sitter grammar, highlight query, O(1) capture table, and RAII DLL guard.
 ///
@@ -103,24 +107,60 @@ pub fn load_pack_syntax(pack: &LanguagePack) -> Result<CompiledSyntax, String> {
     )
 }
 
-/// Bounded lazy cache of dynamically loaded Tree-sitter language packs (starts empty at `0`).
+#[derive(Debug)]
+struct CachedGrammar {
+    pack_dir: PathBuf,
+    compiled: Arc<CompiledSyntax>,
+    last_used: u64,
+}
+
+/// Bounded lazy LRU cache of dynamically loaded Tree-sitter language packs (`0` loaded at startup).
 ///
-/// Bounded by the finite set of registered language pack IDs (`R1.2.8`, `F5.5` ≤ 3 MB/grammar).
-#[derive(Debug, Default)]
+/// Capped at `max_loaded` ([`MAX_LOADED_GRAMMARS`] by default) loaded DLLs and
+/// [`MAX_UNAVAILABLE_PACKS`] negative-lookup entries (`R1.2.8`, `F8.5`).
+#[derive(Debug)]
 pub struct SyntaxRegistry {
-    loaded: HashMap<String, (PathBuf, Arc<CompiledSyntax>)>,
+    loaded: HashMap<String, CachedGrammar>,
     unavailable: HashSet<(String, PathBuf)>,
+    max_loaded: usize,
+    clock: u64,
+}
+
+impl Default for SyntaxRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SyntaxRegistry {
     /// Create an empty registry with zero `grammar.dll` libraries loaded (`R1.2.4`).
     pub fn new() -> Self {
-        Self::default()
+        Self::with_max_loaded(MAX_LOADED_GRAMMARS)
+    }
+
+    /// Create an empty registry with a custom upper bound (`>= 1`) on loaded `grammar.dll`s.
+    pub fn with_max_loaded(max_loaded: usize) -> Self {
+        Self {
+            loaded: HashMap::new(),
+            unavailable: HashSet::new(),
+            max_loaded: max_loaded.max(1),
+            clock: 0,
+        }
+    }
+
+    /// Maximum number of `grammar.dll` libraries retained simultaneously.
+    pub fn max_loaded(&self) -> usize {
+        self.max_loaded
     }
 
     /// Number of grammar DLLs currently loaded and compiled in memory.
     pub fn loaded_count(&self) -> usize {
         self.loaded.len()
+    }
+
+    /// Number of cached negative lookups for missing or invalid packs.
+    pub fn unavailable_count(&self) -> usize {
+        self.unavailable.len()
     }
 
     /// Whether `id` is currently loaded in memory.
@@ -133,6 +173,14 @@ impl SyntaxRegistry {
         self.loaded.remove(id).is_some()
     }
 
+    /// Unload every cached grammar for which `keep(language_id)` returns `false`,
+    /// returning how many entries were evicted (`F8.5`).
+    pub fn retain(&mut self, mut keep: impl FnMut(&str) -> bool) -> usize {
+        let before = self.loaded.len();
+        self.loaded.retain(|id, _| keep(id));
+        before.saturating_sub(self.loaded.len())
+    }
+
     /// Load `pack`'s `grammar.dll` and `highlights.scm` lazily on first use, or return cached.
     ///
     /// Returns `None` without repeated disk I/O if `pack` has no `syntax` config, no on-disk
@@ -142,10 +190,12 @@ impl SyntaxRegistry {
         let pack_dir = pack.pack_dir.as_ref()?;
         let id = &pack.manifest.id;
 
-        if let Some((cached_dir, compiled)) = self.loaded.get(id)
-            && cached_dir == pack_dir
+        if let Some(entry) = self.loaded.get_mut(id)
+            && &entry.pack_dir == pack_dir
         {
-            return Some(Arc::clone(compiled));
+            self.clock = self.clock.wrapping_add(1);
+            entry.last_used = self.clock;
+            return Some(Arc::clone(&entry.compiled));
         }
 
         let miss_key = (id.clone(), pack_dir.clone());
@@ -155,12 +205,37 @@ impl SyntaxRegistry {
 
         match load_pack_syntax(pack) {
             Ok(compiled) => {
+                // If replacing an outdated `pack_dir` for the same `id`, remove it first.
+                self.loaded.remove(id);
+                while self.loaded.len() >= self.max_loaded {
+                    let Some(victim_id) = self
+                        .loaded
+                        .iter()
+                        .min_by_key(|(_, e)| e.last_used)
+                        .map(|(k, _)| k.clone())
+                    else {
+                        break;
+                    };
+                    self.loaded.remove(&victim_id);
+                }
+                self.clock = self.clock.wrapping_add(1);
                 let arc = Arc::new(compiled);
-                self.loaded
-                    .insert(id.clone(), (pack_dir.clone(), Arc::clone(&arc)));
+                self.loaded.insert(
+                    id.clone(),
+                    CachedGrammar {
+                        pack_dir: pack_dir.clone(),
+                        compiled: Arc::clone(&arc),
+                        last_used: self.clock,
+                    },
+                );
                 Some(arc)
             }
             Err(_) => {
+                if self.unavailable.len() >= MAX_UNAVAILABLE_PACKS
+                    && let Some(victim) = self.unavailable.iter().next().cloned()
+                {
+                    self.unavailable.remove(&victim);
+                }
                 self.unavailable.insert(miss_key);
                 None
             }

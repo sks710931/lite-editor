@@ -254,6 +254,9 @@ impl Editor {
             )
         });
         self.on_active_tab_changed();
+        if reuse_active {
+            self.prune_unused_grammars();
+        }
     }
 
     /// Close `tab_id`, prompting to save if modified.
@@ -290,6 +293,7 @@ impl Editor {
             self.content = text_editor::Content::new();
             self.status = None;
             self.on_active_tab_changed();
+            self.prune_unused_grammars();
             return;
         }
 
@@ -303,6 +307,7 @@ impl Editor {
             self.tabs[next_active].last_used = stamp;
             self.on_active_tab_changed();
         }
+        self.prune_unused_grammars();
     }
 
     /// Enforce the shared [`history::MAX_HISTORY_BYTES`] (32 MB) undo budget across all open tabs.

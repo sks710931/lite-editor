@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 
 use iced::widget::text_editor::{Action, Cursor, Edit};
 
-/// Total bytes of text kept across undo and redo snapshots.
+/// Total bytes of text kept across undo and redo snapshots (`R1.1`, `R1.2.8`).
 pub const MAX_HISTORY_BYTES: usize = 32 * 1024 * 1024;
-const MAX_STEPS: usize = 500;
+/// Maximum number of undo or redo steps retained per tab (`R1.2.8`).
+pub const MAX_HISTORY_STEPS: usize = 500;
 /// Typing pauses longer than this start a new undo step.
 const GROUP_TIMEOUT: Duration = Duration::from_millis(1000);
 
@@ -190,12 +191,18 @@ impl History {
         self.trim();
     }
 
-    /// Drop the oldest undo steps until within budget.
+    /// Drop the oldest undo/redo steps until both byte and step caps hold (`R1.2.8`).
     fn trim(&mut self) {
-        while (self.bytes > MAX_HISTORY_BYTES || self.undo.len() > MAX_STEPS)
+        while (self.bytes > MAX_HISTORY_BYTES || self.undo.len() > MAX_HISTORY_STEPS)
             && !self.undo.is_empty()
         {
             let old = self.undo.remove(0);
+            self.bytes -= old.text.len();
+        }
+        while (self.bytes > MAX_HISTORY_BYTES || self.redo.len() > MAX_HISTORY_STEPS)
+            && !self.redo.is_empty()
+        {
+            let old = self.redo.remove(0);
             self.bytes -= old.text.len();
         }
     }
