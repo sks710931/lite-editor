@@ -1,7 +1,4 @@
-//! Text encoding (UTF-8, UTF-8 BOM, UTF-16 LE/BE), line-ending detection/normalization,
-//! and lightweight file-extension language identification.
-
-use std::path::Path;
+//! Text encoding (UTF-8, UTF-8 BOM, UTF-16 LE/BE) and line-ending detection/normalization.
 
 use serde::{Deserialize, Serialize};
 
@@ -225,52 +222,4 @@ fn encode_utf16(text: &str, bom: &[u8], to_bytes: fn(u16) -> [u8; 2]) -> Vec<u8>
         out.extend_from_slice(&to_bytes(unit));
     }
     out
-}
-
-/// Lightweight language display label from a file's name or extension (zero heap allocations).
-pub fn language_for_path(path: Option<&Path>) -> &'static str {
-    let Some(path) = path else {
-        return "Plain Text";
-    };
-    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-        if name.eq_ignore_ascii_case("makefile") {
-            return "Makefile";
-        }
-        if name.eq_ignore_ascii_case("dockerfile") {
-            return "Dockerfile";
-        }
-        if name.eq_ignore_ascii_case("cmakelists.txt") {
-            return "CMake";
-        }
-    }
-    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
-        return "Plain Text";
-    };
-    match ext.to_ascii_lowercase().as_str() {
-        "rs" => "Rust",
-        "py" | "pyi" | "pyw" => "Python",
-        "js" | "mjs" | "cjs" | "jsx" => "JavaScript",
-        "ts" | "mts" | "cts" | "tsx" => "TypeScript",
-        "json" | "jsonc" => "JSON",
-        "toml" => "TOML",
-        "md" | "markdown" => "Markdown",
-        "c" | "h" => "C",
-        "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" => "C++",
-        "cs" => "C#",
-        "go" => "Go",
-        "java" => "Java",
-        "kt" | "kts" => "Kotlin",
-        "html" | "htm" => "HTML",
-        "css" | "scss" | "less" => "CSS",
-        "xml" | "svg" => "XML",
-        "yaml" | "yml" => "YAML",
-        "ps1" | "psm1" | "psd1" => "PowerShell",
-        "bat" | "cmd" => "Batch",
-        "sh" | "bash" | "zsh" => "Shell",
-        "sql" => "SQL",
-        "ini" | "cfg" | "conf" => "INI",
-        "lua" => "Lua",
-        "zig" => "Zig",
-        _ => "Plain Text",
-    }
 }

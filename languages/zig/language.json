@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "zig",
+  "name": "Zig",
+  "extensions": ["zig"],
+  "filenames": [],
+  "comments": {
+    "line": "//",
+    "block": null
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "zig",
+    "args": ["fmt", "--stdin"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "zls",
+    "args": [],
+    "language_id": "zig",
+    "root_markers": ["build.zig", "build.zig.zon"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

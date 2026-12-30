@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "csharp",
+  "name": "C#",
+  "extensions": ["cs"],
+  "filenames": [],
+  "comments": {
+    "line": "//",
+    "block": ["/*", "*/"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "csharpier",
+    "args": ["format", "--write-stdout", "--stdin-path", "{file}"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "csharp-ls",
+    "args": [],
+    "language_id": "csharp",
+    "root_markers": ["global.json", "Directory.Build.props"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

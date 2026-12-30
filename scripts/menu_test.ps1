@@ -163,9 +163,16 @@ Check "No discards, switches back to Untitled" (TitleIs "Untitled $Dash lite-edi
 Check "Next Tab grayed after closing to 1 tab" (Grayed "Next Tab")
 Check "file untouched by discard" ([IO.File]::ReadAllText($file) -eq "")
 
-# Close Folder
-Cmd "Close Folder"
+# Close Folder closes all open tabs (including dirty ones after prompt) and clears explorer
+Cmd "New File"
+[System.Windows.Forms.Clipboard]::SetText("dirty-in-folder")
+Cmd "Paste"
+Check "Multiple tabs open before Close Folder" (-not (Grayed "Next Tab"))
+Cmd "Close Folder"; $d = WaitDialog
+Check "Close Folder prompts on dirty tab" ($d.Count -eq 1)
+Press 7
 Check "Close Folder" (TitleIs "Untitled $Dash Lite Editor") (Title)
+Check "Close Folder closes all tabs" (Grayed "Next Tab")
 Check "Close Folder grayed after" (Grayed "Close Folder")
 
 # Window close button with changes -> Cancel

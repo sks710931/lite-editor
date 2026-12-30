@@ -15,6 +15,11 @@ regex-lite = "0.1.9"
 rfd = "0.18.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+streaming-iterator = "0.1.9"
+tree-sitter = { version = "0.27.3", default-features = false }
+tree-sitter-json = "0.24.8"
+tree-sitter-rust = "0.24.2"
+tree-sitter-toml-ng = "0.7.0"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
@@ -28,7 +33,9 @@ strip = true
 # every line of a file and keeps the result (~25 KB RAM per line, 3 GB for a 10 MB file).
 #  - iced_graphics: don't shape the whole document on open; prune lines outside the view;
 #                   handle pruned/unshaped lines in selection() and highlight() without panicking;
-#                   expose set_viewport_only_highlight so stateless highlighters stay O(viewport);
+#                   expose set_viewport_only_highlight so viewport highlighters stay O(viewport)
+#                   when scrolling up/down or jumping, prune off-screen AttrsList spans, and
+#                   snapshot bounded viewport-margin lines for Tree-sitter highlighting;
 #                   publish viewport-only VisibleLine metrics for line-number gutter & active line;
 #                   fix Text::Cached::visible_bounds() for Right/Center alignment damage tracking;
 #                   expose set_next_scroll_line to preserve viewport top line across buffer rebuilds;

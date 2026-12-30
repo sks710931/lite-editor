@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "css",
+  "name": "CSS",
+  "extensions": ["css", "scss", "less"],
+  "filenames": [],
+  "comments": {
+    "line": null,
+    "block": ["/*", "*/"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "prettier",
+    "args": ["--stdin-filepath", "{file}"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "vscode-css-language-server",
+    "args": ["--stdio"],
+    "language_id": "css",
+    "root_markers": ["package.json"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

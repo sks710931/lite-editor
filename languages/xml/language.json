@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "xml",
+  "name": "XML",
+  "extensions": ["xml", "svg"],
+  "filenames": [],
+  "comments": {
+    "line": null,
+    "block": ["<!--", "-->"]
+  },
+  "brackets": [
+    ["<", ">"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "xmllint",
+    "args": ["--format", "-"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "lemminx",
+    "args": [],
+    "language_id": "xml",
+    "root_markers": ["pom.xml"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

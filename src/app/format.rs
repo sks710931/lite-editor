@@ -11,8 +11,9 @@ use iced_graphics::text::editor as gfx_editor;
 use super::tabs::InactiveBuffer;
 use super::{Editor, Message};
 use crate::core::tabs::TabId;
-use crate::core::{encoding, format, history};
+use crate::core::{format, history};
 use crate::platform;
+use crate::plugins::PLAIN_TEXT_LABEL;
 
 impl Editor {
     /// Start formatting the active tab asynchronously with the configured external formatter.
@@ -29,16 +30,26 @@ impl Editor {
         }
 
         let path = self.active_doc().path.clone();
-        let lang = encoding::language_for_path(path.as_deref());
-        let edition = if lang == "Rust" {
+        let pack = path.as_deref().and_then(|p| self.languages.for_path(p));
+        let lang_label = pack
+            .map(|p| p.manifest.name.as_str())
+            .unwrap_or(PLAIN_TEXT_LABEL);
+        let lookup_key = pack
+            .map(|p| p.manifest.id.as_str())
+            .unwrap_or(PLAIN_TEXT_LABEL);
+        let edition = if pack.is_some_and(|p| p.manifest.id == "rust") {
             format::detect_rust_edition(path.as_deref())
         } else {
             None
         };
-        let Some(spec) =
-            format::resolve_formatter(lang, &self.settings.formatters, path.as_deref(), edition)
-        else {
-            self.status = Some(format!("No formatter configured for {lang}"));
+        let Some(spec) = format::resolve_formatter(
+            &self.languages,
+            lookup_key,
+            &self.settings.formatters,
+            path.as_deref(),
+            edition,
+        ) else {
+            self.status = Some(format!("No formatter configured for {lang_label}"));
             return Task::none();
         };
 
@@ -164,6 +175,7 @@ impl Editor {
             self.content = text_editor::Content::with_text(&text);
             gfx_editor::set_next_scroll_line(top_line);
             self.content.move_to(cursor);
+            self.sync_active_syntax();
             return;
         }
         let stash = if crate::core::tabs::should_dehydrate(text.len()) {

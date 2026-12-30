@@ -54,6 +54,7 @@ impl Editor {
             }
             self.open_restored_backup(item);
         }
+        self.sync_active_syntax();
 
         let noun = if count == 1 { "buffer" } else { "buffers" };
         self.status = Some(if any_disk_changed {

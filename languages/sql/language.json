@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "sql",
+  "name": "SQL",
+  "extensions": ["sql"],
+  "filenames": [],
+  "comments": {
+    "line": "--",
+    "block": ["/*", "*/"]
+  },
+  "brackets": [
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "sql-formatter",
+    "args": [],
+    "stdin": true
+  },
+  "lsp": null,
+  "syntax": null
+}

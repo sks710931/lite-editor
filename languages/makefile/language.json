@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "makefile",
+  "name": "Makefile",
+  "extensions": ["mk"],
+  "filenames": ["Makefile", "GNUmakefile"],
+  "comments": {
+    "line": "#",
+    "block": null
+  },
+  "brackets": [
+    ["(", ")"],
+    ["{", "}"],
+    ["\"", "\""]
+  ],
+  "formatter": null,
+  "lsp": null,
+  "syntax": null
+}

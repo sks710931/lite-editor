@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "html",
+  "name": "HTML",
+  "extensions": ["html", "htm"],
+  "filenames": [],
+  "comments": {
+    "line": null,
+    "block": ["<!--", "-->"]
+  },
+  "brackets": [
+    ["<", ">"],
+    ["{", "}"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "prettier",
+    "args": ["--stdin-filepath", "{file}"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "vscode-html-language-server",
+    "args": ["--stdio"],
+    "language_id": "html",
+    "root_markers": ["package.json"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

@@ -95,6 +95,10 @@ impl Editor {
                     MessageDialogResult::Yes => self.save(),
                     MessageDialogResult::No => match self.pending.take() {
                         Some(Pending::CloseTab(id)) => self.continue_pending(Pending::CloseTab(id)),
+                        Some(Pending::CloseFolder { mut skipped }) => {
+                            skipped.push(self.active_tab().id);
+                            self.continue_pending(Pending::CloseFolder { skipped })
+                        }
                         Some(Pending::Exit { mut skipped }) => {
                             skipped.push(self.active_tab().id);
                             self.continue_pending(Pending::Exit { skipped })
@@ -137,9 +141,12 @@ impl Editor {
                 Task::none()
             }
             Message::TreeOpen(path) => self.open_path(path),
-            Message::FileLoaded(result) => {
+            Message::FileLoaded {
+                result,
+                reuse_clean_active,
+            } => {
                 match result {
-                    Ok(loaded) => self.open_loaded_file(loaded),
+                    Ok(loaded) => self.open_loaded_file(loaded, reuse_clean_active),
                     Err(e) => self.status = Some(e),
                 }
                 Task::none()
@@ -149,6 +156,7 @@ impl Editor {
                     let mut cleanup = Task::none();
                     if let Some(idx) = self.find_tab_by_id(tab_id) {
                         let mtime = backup::file_mtime(&path);
+                        let path_changed = self.tabs[idx].doc.path.as_ref() != Some(&path);
                         let tab = &mut self.tabs[idx];
                         tab.history.mark_saved_id(id);
                         tab.restored_dirty = false;
@@ -159,6 +167,9 @@ impl Editor {
                         tab.source_mtime = mtime;
                         if !tab.is_modified() {
                             cleanup = self.remove_tab_backup_async(idx);
+                        }
+                        if idx == self.active && path_changed {
+                            self.sync_active_syntax();
                         }
                     }
                     self.status = Some(format!("Saved {}", path.display()));

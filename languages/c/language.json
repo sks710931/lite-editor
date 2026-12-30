@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "c",
+  "name": "C",
+  "extensions": ["c", "h"],
+  "filenames": [],
+  "comments": {
+    "line": "//",
+    "block": ["/*", "*/"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "clang-format",
+    "args": ["--assume-filename={file}"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "clangd",
+    "args": [],
+    "language_id": "c",
+    "root_markers": ["compile_commands.json", ".clangd"],
+    "initialization_options": null
+  },
+  "syntax": {
+    "grammar": { "builtin": "c" },
+    "highlights": "highlights.scm",
+    "injections": null,
+    "locals": null
+  }
+}

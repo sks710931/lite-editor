@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "ini",
+  "name": "INI",
+  "extensions": ["ini", "cfg", "conf"],
+  "filenames": [],
+  "comments": {
+    "line": ";",
+    "block": null
+  },
+  "brackets": [
+    ["[", "]"],
+    ["\"", "\""]
+  ],
+  "formatter": null,
+  "lsp": null,
+  "syntax": null
+}

@@ -5,7 +5,6 @@ use std::time::Instant;
 
 use iced::Task;
 use iced::widget::text_editor::{self, Cursor};
-use rfd::{MessageButtons, MessageLevel};
 
 use super::{Document, Editor, Message, Pending};
 use crate::core::backup;
@@ -189,19 +188,25 @@ impl Editor {
             self.activate_tab(idx);
             return Task::none();
         }
-        Task::perform(file_io::load_file(path), Message::FileLoaded)
+        Task::perform(file_io::load_file(path), |result| Message::FileLoaded {
+            result,
+            reuse_clean_active: true,
+        })
     }
 
-    /// Open a loaded file, reusing a clean empty `Untitled` active tab or appending a new tab.
-    pub(super) fn open_loaded_file(&mut self, loaded: LoadedFile) {
+    /// Open a loaded file, reusing the active tab when clean (interactive opens) or appending a new tab.
+    pub(super) fn open_loaded_file(&mut self, loaded: LoadedFile, reuse_clean_active: bool) {
         if let Some(idx) = self.find_tab_by_path(&loaded.path) {
             self.activate_tab(idx);
             return;
         }
 
-        let reuse_active = !self.active_tab().is_modified()
-            && self.active_doc().path.is_none()
-            && self.content.is_empty();
+        let reuse_active = tabs::should_reuse_active_tab(
+            self.active_tab().is_modified(),
+            self.active_doc().path.is_some(),
+            self.content.is_empty(),
+            reuse_clean_active,
+        );
 
         let doc = Document {
             path: Some(loaded.path),
@@ -213,11 +218,17 @@ impl Editor {
         let content = text_editor::Content::with_text(&loaded.text);
 
         if reuse_active {
+            if self.tabs[self.active].backup_written {
+                let old_key = self.tabs[self.active].backup_key.clone();
+                self.remove_backup_key_sync(&old_key);
+            }
             let stamp = self.bump_use_counter();
             let tab = self.active_tab_mut();
             tab.doc = doc;
             tab.history = History::default();
             tab.last_used = stamp;
+            tab.formatting = false;
+            tab.backup_written = false;
             tab.restored_dirty = false;
             tab.backup_dirty_since = None;
             tab.source_mtime = loaded.mtime;
@@ -294,54 +305,6 @@ impl Editor {
         }
     }
 
-    /// Walk dirty tabs sequentially for Exit or Renderer Switch, prompting on each unskipped tab.
-    pub(super) fn continue_pending(&mut self, pending: Pending) -> Task<Message> {
-        match pending {
-            Pending::CloseTab(tab_id) => {
-                if let Some(idx) = self.find_tab_by_id(tab_id) {
-                    self.remove_tab_at(idx);
-                }
-                Task::none()
-            }
-            Pending::Exit { ref skipped } | Pending::SwitchRenderer { ref skipped } => {
-                if let Some(idx) = self
-                    .tabs
-                    .iter()
-                    .position(|t| t.is_modified() && !skipped.contains(&t.id))
-                {
-                    if self.dialog_open {
-                        return Task::none();
-                    }
-                    self.activate_tab(idx);
-                    return self.prompt_save_active(pending);
-                }
-                match pending {
-                    Pending::Exit { .. } => {
-                        self.cleanup_all_backups_sync();
-                        iced::exit()
-                    }
-                    Pending::SwitchRenderer { .. } => {
-                        self.cleanup_all_backups_sync();
-                        self.switch_renderer()
-                    }
-                    Pending::CloseTab(_) => Task::none(),
-                }
-            }
-        }
-    }
-
-    fn prompt_save_active(&mut self, pending: Pending) -> Task<Message> {
-        self.pending = Some(pending);
-        self.dialog_open = true;
-        let dialog = self.message_dialog(
-            MessageLevel::Warning,
-            "Lite Editor",
-            format!("Do you want to save the changes to {}?", self.doc_name()),
-            MessageButtons::YesNoCancel,
-        );
-        Task::perform(async move { dialog.show().await }, Message::Confirm)
-    }
-
     /// Enforce the shared [`history::MAX_HISTORY_BYTES`] (32 MB) undo budget across all open tabs.
     pub(super) fn enforce_undo_budget(&mut self) {
         let active = self.active;
@@ -353,8 +316,9 @@ impl Editor {
         history::enforce_global_budget(&mut entries, active, history::MAX_HISTORY_BYTES);
     }
 
-    /// Keep Go to Line and Find state coherent whenever the active tab changes.
-    fn on_active_tab_changed(&mut self) {
+    /// Keep Go to Line, Find, and active Tree-sitter syntax state coherent on tab change.
+    pub(super) fn on_active_tab_changed(&mut self) {
+        self.sync_active_syntax();
         if self.goto.open {
             self.goto.open = false;
             self.goto.input.clear();

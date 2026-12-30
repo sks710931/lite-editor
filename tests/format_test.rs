@@ -10,30 +10,72 @@ use lite_editor::core::format::{
     parse_cargo_edition, resolve_formatter, summarize_stderr,
 };
 use lite_editor::platform::format::{FormatError, run_formatter};
+use lite_editor::plugins::LanguageRegistry;
 
 #[test]
 fn default_formatters_and_overrides_resolve_and_expand_placeholders() {
+    let reg = LanguageRegistry::builtins();
     let empty = BTreeMap::new();
 
     // Built-in Rust expands edition placeholder.
-    let rs = resolve_formatter("Rust", &empty, Some(Path::new("src/main.rs")), Some("2024"))
-        .expect("rust default");
+    let rs = resolve_formatter(
+        &reg,
+        "Rust",
+        &empty,
+        Some(Path::new("src/main.rs")),
+        Some("2024"),
+    )
+    .expect("rust default");
     assert_eq!(rs.program, "rustfmt");
     assert_eq!(rs.args, vec!["--edition", "2024", "--emit", "stdout"]);
 
-    // Built-in TypeScript expands {file}.
-    let ts = resolve_formatter("TypeScript", &empty, Some(Path::new("web/app.ts")), None)
-        .expect("ts default");
+    // Built-in TypeScript and TSX expand {file} (and derive fallback filename from pack extension).
+    let ts = resolve_formatter(
+        &reg,
+        "TypeScript",
+        &empty,
+        Some(Path::new("web/app.ts")),
+        None,
+    )
+    .expect("ts default");
     assert_eq!(ts.program, "prettier");
     assert_eq!(ts.args, vec!["--stdin-filepath", "web/app.ts"]);
 
-    // Plain Text has no default formatter.
-    assert_eq!(resolve_formatter("Plain Text", &empty, None, None), None);
-    assert!(default_formatter("python").is_some());
-    assert!(default_formatter("c++").is_some());
-    assert!(default_formatter("go").is_some());
+    let tsx = resolve_formatter(&reg, "tsx", &empty, None, None).expect("tsx default");
+    assert_eq!(tsx.program, "prettier");
+    assert_eq!(tsx.args, vec!["--stdin-filepath", "stdin.tsx"]);
 
-    // User override takes precedence (case-insensitive key) and expands placeholders.
+    // Plain Text has no default formatter; popular languages ship declarative stdin defaults.
+    assert_eq!(
+        resolve_formatter(&reg, "Plain Text", &empty, None, None),
+        None
+    );
+    for (lang, expected_program) in [
+        ("python", "black"),
+        ("c++", "clang-format"),
+        ("cpp", "clang-format"),
+        ("csharp", "csharpier"),
+        ("C#", "csharpier"),
+        ("go", "gofmt"),
+        ("java", "google-java-format"),
+        ("kotlin", "ktfmt"),
+        ("toml", "taplo"),
+        ("lua", "stylua"),
+        ("shell", "shfmt"),
+        ("sql", "sql-formatter"),
+        ("xml", "xmllint"),
+        ("cmake", "cmake-format"),
+        ("zig", "zig"),
+    ] {
+        assert_eq!(
+            default_formatter(&reg, lang)
+                .unwrap_or_else(|| panic!("missing default formatter for {lang}"))
+                .program,
+            expected_program
+        );
+    }
+
+    // User override takes precedence (matched by display name OR canonical pack id).
     let mut overrides = BTreeMap::new();
     overrides.insert(
         "Rust".into(),
@@ -47,10 +89,32 @@ fn default_formatters_and_overrides_resolve_and_expand_placeholders() {
             ],
         },
     );
-    let custom =
-        resolve_formatter("Rust", &overrides, Some(Path::new("a.rs")), Some("2021")).unwrap();
+    let custom = resolve_formatter(
+        &reg,
+        "rust",
+        &overrides,
+        Some(Path::new("a.rs")),
+        Some("2021"),
+    )
+    .unwrap();
     assert_eq!(custom.program, "custom-fmt");
     assert_eq!(custom.args, vec!["--file", "a.rs", "--ed", "2021"]);
+
+    // C++ override matches whether settings.json uses "c++" (display name) or "cpp" (pack id).
+    let mut cpp_by_name = BTreeMap::new();
+    cpp_by_name.insert(
+        "c++".into(),
+        FormatterConfig {
+            program: "clang-format-18".into(),
+            args: vec!["--style=LLVM".into()],
+        },
+    );
+    assert_eq!(
+        resolve_formatter(&reg, "cpp", &cpp_by_name, None, None)
+            .unwrap()
+            .program,
+        "clang-format-18"
+    );
 
     // Empty program override disables formatting for that language.
     overrides.insert(
@@ -60,7 +124,10 @@ fn default_formatters_and_overrides_resolve_and_expand_placeholders() {
             args: vec![],
         },
     );
-    assert_eq!(resolve_formatter("Python", &overrides, None, None), None);
+    assert_eq!(
+        resolve_formatter(&reg, "Python", &overrides, None, None),
+        None
+    );
 }
 
 #[test]

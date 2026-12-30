@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "dockerfile",
+  "name": "Dockerfile",
+  "extensions": ["dockerfile"],
+  "filenames": ["Dockerfile"],
+  "comments": {
+    "line": "#",
+    "block": null
+  },
+  "brackets": [
+    ["[", "]"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": null,
+  "lsp": null,
+  "syntax": null
+}

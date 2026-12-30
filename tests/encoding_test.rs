@@ -1,9 +1,7 @@
-//! Tests for encoding detection/round-trip, line-ending normalization, and language lookup.
-
-use std::path::Path;
+//! Tests for encoding detection/round-trip and line-ending normalization.
 
 use lite_editor::core::encoding::{
-    Encoding, LineEnding, decode_bytes, encode_text, language_for_path, normalize_line_endings,
+    Encoding, LineEnding, decode_bytes, encode_text, normalize_line_endings,
 };
 
 #[test]
@@ -92,23 +90,4 @@ fn line_ending_detection_and_normalization() {
     );
     assert_eq!(LineEnding::CrLf.toggled(), LineEnding::Lf);
     assert_eq!(LineEnding::Lf.toggled(), LineEnding::CrLf);
-}
-
-#[test]
-fn language_detection_by_extension_and_filename() {
-    assert_eq!(language_for_path(None), "Plain Text");
-    assert_eq!(language_for_path(Some(Path::new("src/main.rs"))), "Rust");
-    assert_eq!(language_for_path(Some(Path::new("SCRIPT.PY"))), "Python");
-    assert_eq!(language_for_path(Some(Path::new("app.tsx"))), "TypeScript");
-    assert_eq!(language_for_path(Some(Path::new("Cargo.toml"))), "TOML");
-    assert_eq!(language_for_path(Some(Path::new("README.md"))), "Markdown");
-    assert_eq!(language_for_path(Some(Path::new("Makefile"))), "Makefile");
-    assert_eq!(
-        language_for_path(Some(Path::new("Dockerfile"))),
-        "Dockerfile"
-    );
-    assert_eq!(
-        language_for_path(Some(Path::new("notes.unknown"))),
-        "Plain Text"
-    );
 }

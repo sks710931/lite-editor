@@ -54,10 +54,9 @@ impl Editor {
             }
             Command::Save => self.save(),
             Command::SaveAs => self.save_as_dialog(),
-            Command::CloseFolder => {
-                self.explorer = None;
-                Task::none()
-            }
+            Command::CloseFolder => self.continue_pending(Pending::CloseFolder {
+                skipped: Vec::new(),
+            }),
             Command::Exit => self.continue_pending(Pending::Exit {
                 skipped: Vec::new(),
             }),
@@ -131,21 +130,26 @@ impl Editor {
         }
     }
 
-    /// Apply an edit, recording undo history first.
+    /// Apply an edit, recording undo history first and updating Tree-sitter incrementally.
     pub(super) fn apply_edit(&mut self, edit: Edit) -> Task<Message> {
-        let active = self.active;
-        let Self { tabs, content, .. } = self;
-        let history = &mut tabs[active].history;
-        if matches!(edit, Edit::Enter) {
-            let prefix = auto_indent_prefix(content);
-            let insert = Edit::Paste(Arc::new(format!("\n{prefix}")));
-            history.before_edit(&Edit::Enter, || (content.text(), content.cursor()));
-            content.perform(Action::Edit(insert));
+        let actual_edit = if matches!(edit, Edit::Enter) {
+            let prefix = auto_indent_prefix(&self.content);
+            let text = self.content.text();
+            let cursor = self.content.cursor();
+            self.active_tab_mut()
+                .history
+                .before_edit(&Edit::Enter, || (text, cursor));
+            Edit::Paste(Arc::new(format!("\n{prefix}")))
         } else {
-            history.before_edit(&edit, || (content.text(), content.cursor()));
-            content.perform(Action::Edit(edit));
-        }
-        let too_large = history.too_large;
+            let text = self.content.text();
+            let cursor = self.content.cursor();
+            self.active_tab_mut()
+                .history
+                .before_edit(&edit, || (text, cursor));
+            edit
+        };
+        self.perform_edit_with_syntax(actual_edit);
+        let too_large = self.active_tab().history.too_large;
         self.enforce_undo_budget();
         if too_large {
             self.status = Some(format!(
@@ -169,8 +173,7 @@ impl Editor {
             self.active_tab_mut()
                 .history
                 .before_edit(&Edit::Indent, || (text, cursor));
-            self.content
-                .perform(Action::Edit(Edit::Paste(Arc::new(unit))));
+            self.perform_edit_with_syntax(Edit::Paste(Arc::new(unit)));
             let too_large = self.active_tab().history.too_large;
             self.enforce_undo_budget();
             if too_large {
@@ -202,6 +205,7 @@ impl Editor {
         self.content = text_editor::Content::with_text(&result.text);
         gfx_editor::set_next_scroll_line(top_line);
         self.content.move_to(from_text_selection(result.cursor));
+        self.sync_active_syntax();
         let too_large = self.active_tab().history.too_large;
         self.enforce_undo_budget();
         if too_large {
@@ -221,6 +225,7 @@ impl Editor {
         self.content = text_editor::Content::with_text(&snap.text);
         gfx_editor::set_next_scroll_line(top_line);
         self.content.move_to(snap.cursor);
+        self.sync_active_syntax();
     }
 
     fn about_body(&self) -> String {

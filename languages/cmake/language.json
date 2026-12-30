@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "cmake",
+  "name": "CMake",
+  "extensions": ["cmake"],
+  "filenames": ["CMakeLists.txt"],
+  "comments": {
+    "line": "#",
+    "block": null
+  },
+  "brackets": [
+    ["(", ")"],
+    ["\"", "\""]
+  ],
+  "formatter": {
+    "program": "cmake-format",
+    "args": ["-"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "neocmakelsp",
+    "args": ["stdio"],
+    "language_id": "cmake",
+    "root_markers": ["CMakeLists.txt"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

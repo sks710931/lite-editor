@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "typescript",
+  "name": "TypeScript",
+  "extensions": ["ts", "mts", "cts"],
+  "filenames": [],
+  "comments": {
+    "line": "//",
+    "block": ["/*", "*/"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"],
+    ["`", "`"]
+  ],
+  "formatter": {
+    "program": "prettier",
+    "args": ["--stdin-filepath", "{file}"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "typescript-language-server",
+    "args": ["--stdio"],
+    "language_id": "typescript",
+    "root_markers": ["tsconfig.json", "package.json"],
+    "initialization_options": null
+  },
+  "syntax": {
+    "grammar": { "builtin": "typescript" },
+    "highlights": "highlights.scm",
+    "injections": null,
+    "locals": "locals.scm"
+  }
+}

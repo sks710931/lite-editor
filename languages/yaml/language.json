@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "yaml",
+  "name": "YAML",
+  "extensions": ["yaml", "yml"],
+  "filenames": [],
+  "comments": {
+    "line": "#",
+    "block": null
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "prettier",
+    "args": ["--stdin-filepath", "{file}"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "yaml-language-server",
+    "args": ["--stdio"],
+    "language_id": "yaml",
+    "root_markers": [".git"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

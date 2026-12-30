@@ -18,6 +18,29 @@ pub fn should_dehydrate(text_bytes: usize) -> bool {
     text_bytes < DEHYDRATE_MAX_BYTES
 }
 
+/// Whether opening a file should replace the active tab in-place instead of appending a new tab.
+///
+/// - Interactive opens (`reuse_clean_active = true`, e.g. Explorer click or `File -> Open File`):
+///   reuse the active tab whenever it has no unsaved changes (`!active_modified`), and open a new
+///   tab only when the active tab is dirty so unsaved edits stay preserved.
+/// - Batch CLI opens (`reuse_clean_active = false`, e.g. `lite-editor a.rs b.rs c.rs`):
+///   reuse only an initial empty `Untitled` tab so explicit CLI file arguments open side-by-side.
+pub fn should_reuse_active_tab(
+    active_modified: bool,
+    active_has_path: bool,
+    active_is_empty: bool,
+    reuse_clean_active: bool,
+) -> bool {
+    if active_modified {
+        return false;
+    }
+    if reuse_clean_active {
+        true
+    } else {
+        !active_has_path && active_is_empty
+    }
+}
+
 /// Compare two filesystem paths for tab deduplication.
 ///
 /// On Windows, compares case-insensitively and normalizes `/` vs `\` so opening the

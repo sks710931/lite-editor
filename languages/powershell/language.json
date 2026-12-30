@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "powershell",
+  "name": "PowerShell",
+  "extensions": ["ps1", "psm1", "psd1"],
+  "filenames": [],
+  "comments": {
+    "line": "#",
+    "block": ["<#", "#>"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": null,
+  "lsp": null,
+  "syntax": null
+}

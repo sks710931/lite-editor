@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "toml",
+  "name": "TOML",
+  "extensions": ["toml"],
+  "filenames": [],
+  "comments": {
+    "line": "#",
+    "block": null
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "taplo",
+    "args": ["fmt", "-"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "taplo",
+    "args": ["lsp", "stdio"],
+    "language_id": "toml",
+    "root_markers": ["Cargo.toml", "pyproject.toml", "taplo.toml"],
+    "initialization_options": null
+  },
+  "syntax": {
+    "grammar": { "builtin": "toml" },
+    "highlights": "highlights.scm",
+    "injections": null,
+    "locals": null
+  }
+}

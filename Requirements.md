@@ -35,7 +35,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | R1.2.1 | No Electron, no WebView, no embedded browser or JS runtime. Native Rust only. | ✅ | — |
 | R1.2.2 | **CPU renderer by default.** The GPU renderer (~+190 MB) is opt-in via a setting. | ✅ | — |
 | R1.2.3 | Single process. External tools (language servers, formatters, git) are separate processes, started **on demand** and stopped when idle. | 🟡 | [#28](https://github.com/sks710931/lite-editor/issues/28) |
-| R1.2.4 | **Lazy everything:** load directories on expand, and load grammars and language packs on first use of a language. Never preload. | 🟡 | [#12](https://github.com/sks710931/lite-editor/issues/12), [#32](https://github.com/sks710931/lite-editor/issues/32) |
+| R1.2.4 | **Lazy everything:** load directories on expand, and load grammars and language packs on first use of a language. Never preload. | 🟡 | [#32](https://github.com/sks710931/lite-editor/issues/32) |
 | R1.2.5 | **Viewport-proportional work:** only visible lines are shaped, highlighted and turned into widgets. Off-screen data is freed. | ✅ | — |
 | R1.2.6 | Every feature PR records its memory delta (`scripts/bench.ps1`). A regression above 10 % or over budget blocks the merge. | 🟡 | [#49](https://github.com/sks710931/lite-editor/issues/49) |
 | R1.2.7 | Any feature that adds more than 5 MB at idle must be off by default or explicitly approved. | ⬜ | [#49](https://github.com/sks710931/lite-editor/issues/49) |
@@ -48,7 +48,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 |---|---|---|---|
 | R1.3.1 | Cold start to an interactive window ≤ 500 ms | ✅ ~400 ms | — |
 | R1.3.2 | Typing latency ≤ 16 ms (one frame at 60 Hz) on files up to 10 MB | ⬜ measure | [#51](https://github.com/sks710931/lite-editor/issues/51) |
-| R1.3.3 | Release exe ≤ 15 MB, a single file, no installer required | ✅ 7.2 MB | — |
+| R1.3.3 | Release exe ≤ 15 MB, a single file, no installer required | ✅ 9.55 MB | — |
 | R1.3.4 | Open a 10 MB file in ≤ 1 s | ✅ ~0.5 s | — |
 
 ---
@@ -108,11 +108,11 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 
 | ID | Requirement | Pri | Status | Issue |
 |---|---|---|---|---|
-| F5.1 | Tree-sitter highlighting, with the language detected from the file extension | P0 | ⬜ | [#12](https://github.com/sks710931/lite-editor/issues/12) |
-| F5.2 | Highlight only the visible range plus a margin; incremental reparse on edit | P0 | ⬜ | [#12](https://github.com/sks710931/lite-editor/issues/12) |
-| F5.3 | Grammars load lazily on first use and come from language packs (F8) | P0 | ⬜ | [#12](https://github.com/sks710931/lite-editor/issues/12) |
+| F5.1 | Tree-sitter highlighting, with the language detected from the file extension | P0 | ✅ | — |
+| F5.2 | Highlight only the visible range plus a margin; incremental reparse on edit | P0 | ✅ | — |
+| F5.3 | Grammars load lazily on first use and come from language packs (F8) | P0 | ✅ | — |
 | F5.4 | Built-in languages at minimum: Rust, Python, JavaScript/TypeScript, JSON, TOML, Markdown, C/C++ | P1 | ⬜ | [#26](https://github.com/sks710931/lite-editor/issues/26) |
-| F5.5 | Memory: each loaded grammar ≤ 3 MB; highlighting state proportional to the viewport | P0 | ⬜ | [#12](https://github.com/sks710931/lite-editor/issues/12) |
+| F5.5 | Memory: each loaded grammar ≤ 3 MB; highlighting state proportional to the viewport | P0 | ✅ | — |
 
 ## F6. Code formatting
 
@@ -137,7 +137,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 
 | ID | Requirement | Pri | Status | Issue |
 |---|---|---|---|---|
-| F8.1 | A language pack is **data, not code**: file extensions, Tree-sitter grammar, highlight queries, comment tokens, formatter command, LSP command | P0 | ⬜ | [#11](https://github.com/sks710931/lite-editor/issues/11) |
+| F8.1 | A language pack is **data, not code**: file extensions, Tree-sitter grammar, highlight queries, comment tokens, formatter command, LSP command | P0 | ✅ | — |
 | F8.2 | Packs live in a folder (`%APPDATA%\LiteEditor\languages\`); adding one needs no rebuild | P1 | ⬜ | [#32](https://github.com/sks710931/lite-editor/issues/32) |
 | F8.3 | No in-process scripting host. If code plugins are ever added, they run out of process or in a capped WASM sandbox with their own memory budget | P2 | ⬜ | [#44](https://github.com/sks710931/lite-editor/issues/44) |
 | F8.4 | VS Code extension compatibility is **not** a goal (it would need a Node.js host, against R1) | n/a | n/a | — |
@@ -192,9 +192,9 @@ within the **R1.1** budgets. Remaining P0 work, in suggested order:
 1. *(F4.2 Tabs and F4.1 line numbers ✅)*
 2. *(F3.1, F3.2, and F3.3 ✅)*
 3. *(F2.3 and F2.4 ✅)*
-4. **F5** Tree-sitter syntax highlighting ([#12](https://github.com/sks710931/lite-editor/issues/12)) with **F8.1** language pack format ([#11](https://github.com/sks710931/lite-editor/issues/11))
+4. *(F5 Tree-sitter syntax highlighting and F8.1 language pack format ✅)*
 5. *(F6.1 / F6.2 External formatter ✅)*
 6. *(F4.4, F1.4, and F4.3 ✅)*
 7. *(F12.3 Hot-exit backup of unsaved buffers ✅)*
 
-Each step re-runs `scripts/bench.ps1` and records the memory delta in `docs/memory-metrics.md`.
+**All P0 MVP requirements are now ✅ complete within all R1.1 memory budgets.** Each step re-runs `scripts/bench.ps1` and records the memory delta in `docs/memory-metrics.md`.

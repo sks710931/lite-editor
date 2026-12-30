@@ -1,10 +1,12 @@
-//! Pure external-formatter resolution, argument expansion, Cargo edition detection,
-//! cursor clamping, and stderr summarization (`F6.1` / `F6.2`).
+//! Pure external-formatter resolution from language packs & user overrides,
+//! argument placeholder expansion, Cargo edition detection, cursor clamping,
+//! and stderr summarization (`F6.1`, `F6.2`, `F8.1`).
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::config::FormatterConfig;
+use crate::plugins::{LanguagePack, LanguageRegistry};
 
 /// Maximum document size eligible for stdin/stdout piping to an external formatter (`R1`).
 pub const MAX_FORMAT_BYTES: usize = 10 * 1024 * 1024;
@@ -20,44 +22,44 @@ pub struct FormatterSpec {
     pub args: Vec<String>,
 }
 
-/// Normalize a status-bar language label (e.g. `"Rust"`, `"C++"`) into its lowercase lookup key.
+/// Normalize a language identifier or display label (e.g. `"Rust"`, `"C++"`) to lowercase.
 pub fn language_key(language_label: &str) -> String {
     language_label.trim().to_ascii_lowercase()
 }
 
-/// Built-in default formatter command template for a normalized lowercase language key.
-pub fn default_formatter(key: &str) -> Option<FormatterSpec> {
-    let (program, args): (&str, &[&str]) = match key {
-        "rust" => ("rustfmt", &["--edition", "{edition}", "--emit", "stdout"]),
-        "python" => ("black", &["-"]),
-        "javascript" | "typescript" | "json" | "css" | "html" | "markdown" | "yaml" => {
-            ("prettier", &["--stdin-filepath", "{file}"])
-        }
-        "c" | "c++" => ("clang-format", &["--assume-filename={file}"]),
-        "go" => ("gofmt", &[]),
-        _ => return None,
-    };
+/// Default stdin formatter command template declared in `registry` for `id_or_name`.
+pub fn default_formatter(registry: &LanguageRegistry, id_or_name: &str) -> Option<FormatterSpec> {
+    let pack = registry.find_by_id_or_name(id_or_name)?;
+    pack_default_formatter(pack)
+}
+
+fn pack_default_formatter(pack: &LanguagePack) -> Option<FormatterSpec> {
+    let fmt = pack.manifest.formatter.as_ref()?;
+    if !fmt.stdin {
+        return None;
+    }
     Some(FormatterSpec {
-        program: program.to_owned(),
-        args: args.iter().map(|&a| a.to_owned()).collect(),
+        program: fmt.program.clone(),
+        args: fmt.args.clone(),
     })
 }
 
-/// Resolve the formatter command for `language_label`, checking user overrides first
+/// Resolve the formatter command for `id_or_name` against `registry`, checking `settings.json`
+/// user overrides first (matched by either pack `id` like `"cpp"` or display `name` like `"c++"`),
 /// and expanding `{file}` and `{edition}` placeholders.
 ///
 /// An override whose `program` is empty/whitespace explicitly disables formatting for that language.
 pub fn resolve_formatter(
-    language_label: &str,
+    registry: &LanguageRegistry,
+    id_or_name: &str,
     overrides: &BTreeMap<String, FormatterConfig>,
     file_path: Option<&Path>,
     rust_edition: Option<&str>,
 ) -> Option<FormatterSpec> {
-    let key = language_key(language_label);
-    let template = if let Some((_, cfg)) = overrides
-        .iter()
-        .find(|(k, _)| k.trim().eq_ignore_ascii_case(&key))
-    {
+    let pack = registry.find_by_id_or_name(id_or_name);
+    let override_cfg = find_override(overrides, pack, id_or_name);
+
+    let template = if let Some(cfg) = override_cfg {
         let program = cfg.program.trim();
         if program.is_empty() {
             return None;
@@ -67,12 +69,12 @@ pub fn resolve_formatter(
             args: cfg.args.clone(),
         }
     } else {
-        default_formatter(&key)?
+        pack.and_then(pack_default_formatter)?
     };
 
     let file_str = file_path
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| fallback_filename(&key).to_owned());
+        .unwrap_or_else(|| fallback_filename(pack));
     let edition = rust_edition.unwrap_or("2021");
 
     let args = template
@@ -90,22 +92,42 @@ pub fn resolve_formatter(
     })
 }
 
-fn fallback_filename(key: &str) -> &'static str {
-    match key {
-        "rust" => "stdin.rs",
-        "python" => "stdin.py",
-        "javascript" => "stdin.js",
-        "typescript" => "stdin.ts",
-        "json" => "stdin.json",
-        "css" => "stdin.css",
-        "html" => "stdin.html",
-        "markdown" => "stdin.md",
-        "yaml" => "stdin.yml",
-        "c" => "stdin.c",
-        "c++" => "stdin.cpp",
-        "go" => "stdin.go",
-        _ => "stdin.txt",
+fn find_override<'a>(
+    overrides: &'a BTreeMap<String, FormatterConfig>,
+    pack: Option<&LanguagePack>,
+    raw_key: &str,
+) -> Option<&'a FormatterConfig> {
+    if let Some(pack) = pack {
+        if let Some((_, cfg)) = overrides
+            .iter()
+            .find(|(k, _)| k.trim().eq_ignore_ascii_case(&pack.manifest.id))
+        {
+            return Some(cfg);
+        }
+        if let Some((_, cfg)) = overrides
+            .iter()
+            .find(|(k, _)| k.trim().eq_ignore_ascii_case(&pack.manifest.name))
+        {
+            return Some(cfg);
+        }
     }
+    let key = language_key(raw_key);
+    overrides
+        .iter()
+        .find(|(k, _)| k.trim().eq_ignore_ascii_case(&key))
+        .map(|(_, cfg)| cfg)
+}
+
+fn fallback_filename(pack: Option<&LanguagePack>) -> String {
+    if let Some(pack) = pack {
+        if let Some(ext) = pack.manifest.extensions.first() {
+            return format!("stdin.{ext}");
+        }
+        if let Some(name) = pack.manifest.filenames.first() {
+            return name.clone();
+        }
+    }
+    "stdin.txt".to_owned()
 }
 
 /// Parse the Rust edition (`"2015"`, `"2018"`, `"2021"`, or `"2024"`) from a `Cargo.toml` string.

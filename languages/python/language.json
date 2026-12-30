@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "python",
+  "name": "Python",
+  "extensions": ["py", "pyi", "pyw"],
+  "filenames": [],
+  "comments": {
+    "line": "#",
+    "block": null
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "black",
+    "args": ["-"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "pyright-langserver",
+    "args": ["--stdio"],
+    "language_id": "python",
+    "root_markers": ["pyproject.toml", "pyrightconfig.json", "setup.py", "requirements.txt"],
+    "initialization_options": null
+  },
+  "syntax": {
+    "grammar": { "builtin": "python" },
+    "highlights": "highlights.scm",
+    "injections": null,
+    "locals": null
+  }
+}

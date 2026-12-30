@@ -1,13 +1,13 @@
 //! Active document path header, shared inline bar slot (Find/Replace or Go to Line),
-//! and monospace text editor pane with viewport-only search highlighting.
+//! and monospace text editor pane with viewport-only Tree-sitter + search highlighting.
 
 use iced::keyboard::{self, key};
 use iced::widget::{button, column, container, row, stack, text, text_editor, text_input};
 use iced::{Background, Color, Element, Fill, Font};
 
+use super::editor_highlighter::{EditorHighlightSettings, EditorHighlighter};
 use super::find_bar;
 use super::gutter::{CurrentLineUnderlay, LineGutter};
-use super::search_highlighter::SearchHighlighter;
 use super::tab_bar;
 use crate::app::goto::{EDITOR_INPUT_ID, GOTO_INPUT_ID};
 use crate::app::{Editor, Message};
@@ -28,14 +28,18 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
         pane = pane.push(goto_bar(editor));
     }
 
-    let hl_settings =
+    let search =
         (editor.find.open && editor.find.error.is_none() && !editor.find.opts.query.is_empty())
             .then(|| editor.find.opts.clone());
+    let hl_settings = EditorHighlightSettings {
+        syntax: editor.syntax.snapshot(),
+        search,
+    };
 
     let widget = text_editor(&editor.content)
         .id(EDITOR_INPUT_ID)
         .placeholder("Ctrl+O open file \u{00B7} Ctrl+Shift+O open folder \u{00B7} Ctrl+N new file")
-        .highlight_with::<SearchHighlighter>(hl_settings, SearchHighlighter::to_format)
+        .highlight_with::<EditorHighlighter>(hl_settings, EditorHighlighter::to_format)
         .on_action(Message::Edit)
         .key_binding(key_binding)
         .font(Font::MONOSPACE)

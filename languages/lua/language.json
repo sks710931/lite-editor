@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "lua",
+  "name": "Lua",
+  "extensions": ["lua"],
+  "filenames": [],
+  "comments": {
+    "line": "--",
+    "block": ["--[[", "]]"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "stylua",
+    "args": ["--stdin-filepath", "{file}", "-"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "lua-language-server",
+    "args": [],
+    "language_id": "lua",
+    "root_markers": [".luarc.json", ".luarc.jsonc", ".stylua.toml", "stylua.toml"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

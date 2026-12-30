@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "batch",
+  "name": "Batch",
+  "extensions": ["bat", "cmd"],
+  "filenames": [],
+  "comments": {
+    "line": "REM",
+    "block": null
+  },
+  "brackets": [
+    ["(", ")"],
+    ["\"", "\""]
+  ],
+  "formatter": null,
+  "lsp": null,
+  "syntax": null
+}

@@ -5,6 +5,8 @@ mod backup;
 pub(crate) mod find;
 mod format;
 pub(crate) mod goto;
+mod pending;
+mod syntax;
 pub(crate) mod tabs;
 mod update;
 
@@ -25,6 +27,8 @@ use crate::core::explorer::Explorer;
 use crate::core::file_io::{self, LoadedFile};
 use crate::core::tabs::TabId;
 use crate::platform::{dialogs, menu, process};
+use crate::plugins::LanguageRegistry;
+use crate::syntax::SyntaxSession;
 use crate::ui;
 
 /// Startup configuration passed from `main.rs` into [`run`].
@@ -84,6 +88,7 @@ pub struct Document {
 #[derive(Debug, Clone)]
 pub(super) enum Pending {
     CloseTab(TabId),
+    CloseFolder { skipped: Vec<TabId> },
     Exit { skipped: Vec<TabId> },
     SwitchRenderer { skipped: Vec<TabId> },
 }
@@ -91,6 +96,10 @@ pub(super) enum Pending {
 /// Top-level editor state held by iced.
 pub struct Editor {
     pub(super) settings: Settings,
+    /// Declarative language pack registry driving file detection, formatting, and syntax metadata.
+    pub(crate) languages: LanguageRegistry,
+    /// Lazy Tree-sitter highlighting session for the active tab (`0` grammars loaded at idle).
+    pub(crate) syntax: SyntaxSession,
     /// Renderer this process was started with. Changing it requires a relaunch.
     pub(crate) active_renderer: Renderer,
     pub(super) hwnd: Option<isize>,
@@ -135,7 +144,10 @@ pub enum Message {
     ToggleDir(PathBuf),
     TreeScrolled(f32, f32),
     TreeOpen(PathBuf),
-    FileLoaded(Result<LoadedFile, String>),
+    FileLoaded {
+        result: Result<LoadedFile, String>,
+        reuse_clean_active: bool,
+    },
     Saved(TabId, Result<(PathBuf, u64), String>, u64, LineEnding),
     Formatted(TabId, u64, Result<String, String>),
     BackupTick,
@@ -175,6 +187,8 @@ impl Editor {
 
         let mut editor = Self {
             settings,
+            languages: LanguageRegistry::builtins(),
+            syntax: SyntaxSession::new(),
             active_renderer,
             hwnd: None,
             explorer: None,
@@ -217,7 +231,12 @@ impl Editor {
             } else if let Some(idx) = editor.find_tab_by_path(&path) {
                 editor.activate_tab(idx);
             } else {
-                tasks.push(Task::perform(file_io::load_file(path), Message::FileLoaded));
+                tasks.push(Task::perform(file_io::load_file(path), |result| {
+                    Message::FileLoaded {
+                        result,
+                        reuse_clean_active: false,
+                    }
+                }));
             }
         }
         (editor, Task::batch(tasks))

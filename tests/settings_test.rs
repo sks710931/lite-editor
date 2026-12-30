@@ -37,6 +37,7 @@ fn settings_save_load_and_fallback() {
     assert_eq!(def.indent_width, 4);
     assert!(def.show_line_numbers);
     assert!(def.highlight_current_line);
+    assert!(def.syntax_highlighting);
     assert_eq!(def.format_timeout_ms, DEFAULT_FORMAT_TIMEOUT_MS);
     assert!(def.formatters.is_empty());
     assert_eq!(def.indent_label(), "Spaces: 4");
@@ -57,6 +58,7 @@ fn settings_save_load_and_fallback() {
         indent_width: 2,
         show_line_numbers: false,
         highlight_current_line: false,
+        syntax_highlighting: false,
         format_timeout_ms: 8_000,
         formatters,
     };
@@ -72,6 +74,7 @@ fn settings_save_load_and_fallback() {
     assert_eq!(legacy.indent_width, DEFAULT_INDENT_WIDTH);
     assert!(legacy.show_line_numbers);
     assert!(legacy.highlight_current_line);
+    assert!(legacy.syntax_highlighting);
     assert_eq!(legacy.format_timeout_ms, DEFAULT_FORMAT_TIMEOUT_MS);
     assert!(legacy.formatters.is_empty());
 

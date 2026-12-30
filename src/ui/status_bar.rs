@@ -5,7 +5,7 @@ use iced::widget::{button, container, row, space, text};
 use iced::{Element, Fill};
 
 use crate::app::{Editor, Message};
-use crate::core::{encoding, file_io};
+use crate::core::file_io;
 
 pub fn view(editor: &Editor) -> Element<'_, Message> {
     let doc = editor.active_doc();
@@ -20,7 +20,7 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
         String::new()
     };
 
-    let language = encoding::language_for_path(doc.path.as_deref());
+    let language = editor.languages.language_name_for_path(doc.path.as_deref());
     let eol_button = button(text(doc.line_ending.label()).size(12))
         .padding([1, 6])
         .style(button::text)

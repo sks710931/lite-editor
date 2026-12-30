@@ -211,6 +211,7 @@ impl Editor {
             .history
             .before_edit(&Edit::Paste(Default::default()), || (text, cursor));
         self.content = text_editor::Content::with_text(&new_text);
+        self.sync_active_syntax();
         self.enforce_undo_budget();
         self.warn_if_undo_disabled();
 
@@ -253,6 +254,7 @@ impl Editor {
             .history
             .before_edit(&Edit::Paste(Default::default()), || (text, cursor));
         self.content = text_editor::Content::with_text(&new_text);
+        self.sync_active_syntax();
         self.enforce_undo_budget();
         self.find.results = SearchResults::default();
         self.find.active = None;

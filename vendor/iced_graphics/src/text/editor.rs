@@ -41,6 +41,59 @@ fn viewport_only_highlight() -> bool {
     VIEWPORT_ONLY_HIGHLIGHT.load(Ordering::Relaxed)
 }
 
+/// lite-editor patch: extra context lines kept around the visible viewport when pruning
+/// off-screen `AttrsList` spans and snapshotting windowed Tree-sitter input (`F5.2`, `F5.5`).
+const HIGHLIGHT_MARGIN_LINES: usize = 32;
+
+/// lite-editor patch: sentinel returned by `Highlighter::current_line()` when an active
+/// viewport highlighter is clean for already-highlighted lines and only needs newly
+/// scrolled-in visible lines highlighted.
+pub const HIGHLIGHTER_CLEAN_SENTINEL: usize = usize::MAX - 1;
+
+/// lite-editor patch: when true, `Editor::highlight` snapshots `[scroll - 32 ..= last_vis + 32]`
+/// into [`HighlightWindow`] before invoking the active viewport highlighter.
+static CAPTURE_HIGHLIGHT_WINDOW: AtomicBool = AtomicBool::new(false);
+
+/// lite-editor patch: enable or disable bounded viewport text capture for syntax highlighting.
+pub fn set_capture_highlight_window(enabled: bool) {
+    CAPTURE_HIGHLIGHT_WINDOW.store(enabled, Ordering::Relaxed);
+    if !enabled
+        && let Ok(mut guard) = highlight_window_lock().write()
+    {
+        guard.start_line = 0;
+        guard.lines.clear();
+        guard.lines.shrink_to_fit();
+    }
+}
+
+fn capture_highlight_window() -> bool {
+    CAPTURE_HIGHLIGHT_WINDOW.load(Ordering::Relaxed)
+}
+
+/// lite-editor patch: bounded snapshot of `[start_line .. start_line + lines.len())`
+/// around the visible viewport for `O(viewport)` Tree-sitter highlighting.
+#[derive(Debug, Clone, Default)]
+pub struct HighlightWindow {
+    /// Zero-based logical line index of `lines[0]`.
+    pub start_line: usize,
+    /// Logical line texts covering `viewport ± HIGHLIGHT_MARGIN_LINES`.
+    pub lines: Vec<String>,
+}
+
+static LAST_HIGHLIGHT_WINDOW: OnceLock<RwLock<HighlightWindow>> = OnceLock::new();
+
+fn highlight_window_lock() -> &'static RwLock<HighlightWindow> {
+    LAST_HIGHLIGHT_WINDOW.get_or_init(|| RwLock::new(HighlightWindow::default()))
+}
+
+/// lite-editor patch: borrow the most recently captured [`HighlightWindow`] without cloning.
+pub fn with_highlight_window<R>(f: impl FnOnce(&HighlightWindow) -> R) -> R {
+    match highlight_window_lock().read() {
+        Ok(guard) => f(&guard),
+        Err(_) => f(&HighlightWindow::default()),
+    }
+}
+
 /// lite-editor patch: optional one-shot `scroll.line` override consumed by the next
 /// [`Editor::move_to`] call so rebuilding a buffer (Indent/Outdent, Undo/Redo, Format)
 /// preserves the viewport top line instead of jumping the cursor to the bottom.
@@ -179,6 +232,8 @@ struct Internal {
     font: Font,
     bounds: Size,
     topmost_line_changed: Option<usize>,
+    /// lite-editor patch: contiguous inclusive range of lines holding active highlight spans.
+    highlighted_range: Option<(usize, usize)>,
     version: text::Version,
 }
 
@@ -779,6 +834,7 @@ impl editor::Editor for Editor {
 
                 internal.version = font_system.version();
                 internal.topmost_line_changed = Some(0);
+                internal.highlighted_range = None;
             }
 
             if new_font != internal.font {
@@ -792,6 +848,7 @@ impl editor::Editor for Editor {
 
                 internal.font = new_font;
                 internal.topmost_line_changed = Some(0);
+                internal.highlighted_range = None;
             }
 
             let metrics = buffer.metrics();
@@ -898,53 +955,197 @@ impl editor::Editor for Editor {
         }
 
         let current_line = highlighter.current_line();
-        // lite-editor patch: avoid scanning/allocating AttrsList spans on off-screen lines
-        // before `scroll.line` when viewport-only highlighting is enabled.
-        let start_line = if viewport_only_highlight() {
-            current_line.max(scroll.line)
-        } else {
-            current_line
-        };
+        if !viewport_only_highlight() {
+            if current_line > last_visible_line {
+                return;
+            }
 
-        if start_line > last_visible_line {
+            let editor =
+                self.0.take().expect("Editor should always be initialized");
+            let mut internal = Arc::try_unwrap(editor)
+                .expect("Editor cannot have multiple strong references");
+            let mut font_system =
+                text::font_system().write().expect("Write font system");
+            let attributes = text::to_attributes(font);
+
+            for line in &mut buffer_mut_from_editor(&mut internal.editor).lines
+                [current_line..=last_visible_line]
+            {
+                apply_line_highlights(
+                    line,
+                    &attributes,
+                    highlighter,
+                    &format_highlight,
+                );
+            }
+
+            internal.editor.shape_as_needed(font_system.raw(), true);
+            self.0 = Some(Arc::new(internal));
+            return;
+        }
+
+        // lite-editor patch: bidirectional O(viewport) highlighting with off-screen AttrsList pruning.
+        let vis_start = scroll.line;
+        let vis_end = last_visible_line;
+        let max_line = buffer.lines.len().saturating_sub(1);
+        let keep_start = vis_start.saturating_sub(HIGHLIGHT_MARGIN_LINES);
+        let keep_end = (vis_end + HIGHLIGHT_MARGIN_LINES).min(max_line);
+
+        if current_line == usize::MAX && internal.highlighted_range.is_none() {
+            return;
+        }
+        if current_line > vis_end
+            && current_line != usize::MAX
+            && internal.highlighted_range.is_some_and(|(hs, he)| {
+                hs <= vis_start
+                    && vis_end <= he
+                    && hs >= keep_start
+                    && he <= keep_end
+            })
+        {
             return;
         }
 
         let editor =
             self.0.take().expect("Editor should always be initialized");
-
         let mut internal = Arc::try_unwrap(editor)
             .expect("Editor cannot have multiple strong references");
-
         let mut font_system =
             text::font_system().write().expect("Write font system");
-
         let attributes = text::to_attributes(font);
 
-        for line in &mut buffer_mut_from_editor(&mut internal.editor).lines
-            [start_line..=last_visible_line]
         {
-            let mut list = cosmic_text::AttrsList::new(&attributes);
+            let lines = &mut buffer_mut_from_editor(&mut internal.editor).lines;
 
-            for (range, highlight) in highlighter.highlight_line(line.text()) {
-                let format = format_highlight(&highlight);
-
-                if format.color.is_some() || format.font.is_some() {
-                    list.add_span(
-                        range,
-                        &cosmic_text::Attrs {
-                            color_opt: format.color.map(text::to_color),
-                            ..if let Some(font) = format.font {
-                                text::to_attributes(font)
-                            } else {
-                                attributes.clone()
-                            }
-                        },
-                    );
+            // Highlighter deactivated: clear any previously applied spans and return.
+            if current_line == usize::MAX {
+                if let Some((hs, he)) = internal.highlighted_range.take() {
+                    reset_attrs_range(lines, hs, he.min(max_line), &attributes);
                 }
+                internal.editor.shape_as_needed(font_system.raw(), true);
+                self.0 = Some(Arc::new(internal));
+                return;
             }
 
-            let _ = line.set_attrs_list(list);
+            // Invalidate dirty tail when settings changed (`0`) or an edit occurred (`edited`).
+            if current_line == 0 {
+                if let Some((hs, he)) = internal.highlighted_range.take() {
+                    for (idx, line) in lines
+                        .iter_mut()
+                        .enumerate()
+                        .take(he.min(max_line) + 1)
+                        .skip(hs)
+                    {
+                        if idx < vis_start || idx > vis_end {
+                            let _ = line.set_attrs_list(
+                                cosmic_text::AttrsList::new(&attributes),
+                            );
+                        }
+                    }
+                }
+            } else if current_line < HIGHLIGHTER_CLEAN_SENTINEL
+                && let Some((hs, he)) = internal.highlighted_range
+            {
+                let he_clamped = he.min(max_line);
+                for (idx, line) in lines
+                    .iter_mut()
+                    .enumerate()
+                    .take(he_clamped + 1)
+                    .skip(hs.max(current_line))
+                {
+                    if idx < vis_start || idx > vis_end {
+                        let _ = line.set_attrs_list(
+                            cosmic_text::AttrsList::new(&attributes),
+                        );
+                    }
+                }
+                internal.highlighted_range = (hs < current_line)
+                    .then(|| (hs, he_clamped.min(current_line - 1)));
+            }
+
+            // Prune off-screen AttrsList allocations outside `keep_start..=keep_end`.
+            if let Some((hs, he)) = internal.highlighted_range {
+                let he_clamped = he.min(max_line);
+                if hs < keep_start {
+                    reset_attrs_range(
+                        lines,
+                        hs,
+                        (keep_start - 1).min(he_clamped),
+                        &attributes,
+                    );
+                }
+                if he_clamped > keep_end {
+                    reset_attrs_range(
+                        lines,
+                        (keep_end + 1).max(hs),
+                        he_clamped,
+                        &attributes,
+                    );
+                }
+                let nhs = hs.max(keep_start);
+                let nhe = he_clamped.min(keep_end);
+                internal.highlighted_range =
+                    (nhs <= nhe).then_some((nhs, nhe));
+            }
+
+            // If a short jump left a gap between the kept range and the visible range,
+            // drop the old range so `highlighted_range` always stays contiguous.
+            if let Some((hs, he)) = internal.highlighted_range
+                && (he.saturating_add(1) < vis_start
+                    || vis_end.saturating_add(1) < hs)
+            {
+                reset_attrs_range(lines, hs, he.min(max_line), &attributes);
+                internal.highlighted_range = None;
+            }
+
+            let mut missing: [(usize, usize); 2] = [(0, 0); 2];
+            let mut missing_len = 0usize;
+            let new_range = match internal.highlighted_range {
+                None => {
+                    missing[0] = (vis_start, vis_end);
+                    missing_len = 1;
+                    (vis_start, vis_end)
+                }
+                Some((hs, he)) => {
+                    if vis_start < hs {
+                        missing[missing_len] = (vis_start, hs - 1);
+                        missing_len += 1;
+                    }
+                    if he < vis_end {
+                        missing[missing_len] = (he + 1, vis_end);
+                        missing_len += 1;
+                    }
+                    (hs.min(vis_start), he.max(vis_end))
+                }
+            };
+
+            if missing_len > 0 {
+                if capture_highlight_window()
+                    && let Ok(mut guard) = highlight_window_lock().write()
+                {
+                    guard.start_line = keep_start;
+                    guard.lines.clear();
+                    guard.lines.extend(
+                        lines[keep_start..=keep_end]
+                            .iter()
+                            .map(|l| l.text().to_owned()),
+                    );
+                }
+
+                for &(r_start, r_end) in &missing[..missing_len] {
+                    highlighter.change_line(r_start);
+                    for line in &mut lines[r_start..=r_end] {
+                        apply_line_highlights(
+                            line,
+                            &attributes,
+                            highlighter,
+                            &format_highlight,
+                        );
+                    }
+                }
+                highlighter.change_line(HIGHLIGHTER_CLEAN_SENTINEL);
+                internal.highlighted_range = Some(new_range);
+            }
         }
 
         // lite-editor patch: prune shaping outside the viewport after highlighting too.
@@ -952,6 +1153,50 @@ impl editor::Editor for Editor {
 
         self.0 = Some(Arc::new(internal));
     }
+}
+
+fn reset_attrs_range(
+    lines: &mut [cosmic_text::BufferLine],
+    start: usize,
+    end_inclusive: usize,
+    attributes: &cosmic_text::Attrs<'_>,
+) {
+    if start > end_inclusive || start >= lines.len() {
+        return;
+    }
+    let end = end_inclusive.min(lines.len() - 1);
+    for line in &mut lines[start..=end] {
+        let _ = line.set_attrs_list(cosmic_text::AttrsList::new(attributes));
+    }
+}
+
+fn apply_line_highlights<H: Highlighter>(
+    line: &mut cosmic_text::BufferLine,
+    attributes: &cosmic_text::Attrs<'_>,
+    highlighter: &mut H,
+    format_highlight: &impl Fn(&H::Highlight) -> highlighter::Format<Font>,
+) {
+    let mut list = cosmic_text::AttrsList::new(attributes);
+
+    for (range, highlight) in highlighter.highlight_line(line.text()) {
+        let format = format_highlight(&highlight);
+
+        if format.color.is_some() || format.font.is_some() {
+            list.add_span(
+                range,
+                &cosmic_text::Attrs {
+                    color_opt: format.color.map(text::to_color),
+                    ..if let Some(font) = format.font {
+                        text::to_attributes(font)
+                    } else {
+                        attributes.clone()
+                    }
+                },
+            );
+        }
+    }
+
+    let _ = line.set_attrs_list(list);
 }
 
 impl Default for Editor {
@@ -982,6 +1227,7 @@ impl Default for Internal {
             font: Font::default(),
             bounds: Size::ZERO,
             topmost_line_changed: None,
+            highlighted_range: None,
             version: text::Version::default(),
         }
     }

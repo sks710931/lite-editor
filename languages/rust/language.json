@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "rust",
+  "name": "Rust",
+  "extensions": ["rs"],
+  "filenames": [],
+  "comments": {
+    "line": "//",
+    "block": ["/*", "*/"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""]
+  ],
+  "formatter": {
+    "program": "rustfmt",
+    "args": ["--edition", "{edition}", "--emit", "stdout"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "rust-analyzer",
+    "args": [],
+    "language_id": "rust",
+    "root_markers": ["Cargo.toml"],
+    "initialization_options": null
+  },
+  "syntax": {
+    "grammar": { "builtin": "rust" },
+    "highlights": "highlights.scm",
+    "injections": "injections.scm",
+    "locals": null
+  }
+}

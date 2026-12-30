@@ -41,10 +41,124 @@ Chronological memory and startup benchmark log tracked after every completed cod
 | 2026-12-28 21:21 | Fix Tab/Indent scroll jump to bottom | 7.44 | 23.5 / 9.4 | 24.2 / 10.3 | 26.0 / 12.0 | 64.9 / 54.8 | 218.3 / 321.7 | 376 ms | **~0 MB delta**; 10 small tabs `23.6 / 9.2 MB`; +0.00 MB exe |
 | 2026-12-28 21:38 | Fix `Shift+Alt+F` menu hijack & char insert | 7.44 | 23.5 / 9.4 | 24.2 / 10.3 | 25.9 / 12.0 | 64.9 / 54.8 | 218.3 / 321.5 | 386 ms | **0.0 MB delta**; +0.00 MB exe; release `Shift+Alt+F` verified |
 | 2026-12-29 02:30 | `#14`: Hot-exit backup & crash/relaunch recovery | 7.50 | 23.5 / 9.4 | 24.8 / 10.4 | 26.2 / 12.0 | 64.9 / 54.8 | 218.5 / 321.7 | 357 ms | **0.0 MB delta**; +0.06 MB exe; zero idle timer overhead |
+| 2026-12-29 14:24 | `#11`: Data-only language pack schema & registry (`F8.1`) | 7.60 | 23.6 / 9.4 | 24.9 / 10.3 | 25.6 / 12.0 | 65.1 / 54.9 | 218.5 / 321.7 | 390 ms | **~0 MB delta** (`0.0 MB` priv); +0.10 MB exe (28 JSON packs); 0 new deps |
+| 2026-12-29 15:42 | `#11`: Built-in formatter & LSP defaults for popular languages | 7.60 | 23.6 / 9.4 | 24.5 / 10.4 | 25.3 / 12.1 | 65.1 / 54.8 | 218.3 / 321.3 | 374 ms | **0.0 MB delta**; +0.00 MB exe; 13 pack manifests enriched |
+| 2026-12-30 12:46 | `#12`: Tree-sitter syntax highlighting (`F5.1–F5.3, F5.5`) — **MVP Complete** | 9.55 | 24.4 / 10.2 | 26.8 / 10.8 | 25.8 / 11.6 | 67.8 / 56.1 | 220.7 / 322.0 | 466 ms | **+0.4 MB priv** on Rust (`≤ 3 MB` F5.5 ✅); 256 KB hybrid windowed cap (`1mb.rs` 31.5 / 16.5 MB) |
+| 2026-12-30 13:05 | Clean-tab reuse on open + `Close Folder` closes all tabs | 9.55 | 24.8 / 10.2 | 26.9 / 10.8 | 25.3 / 11.3 | 67.3 / 55.2 | 220.7 / 322.1 | 419 ms | **0.0 MB delta**; +0.00 MB exe; `menu_test.ps1` 37/37 |
 
 ---
 
 ## Latest Run Detail
+
+### 2026-12-30 13:05 — Clean-Tab Reuse on File Open & `Close Folder` Tab Cleanup
+- **Exe size:** `9.55 MB` (`+0.00 MB` vs `9.55 MB`)
+- **Tests:** `cargo test` 81/81, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 37/37
+- **Real-world log stress test (`scripts/real_file_test.ps1 -Renderers cpu` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=146.5 MB`, `preFind=149.8 MB`, `postFind=151.5 MB`, `findDelta=+1.7 MB`
+- **Results (`scripts/bench.ps1 -Renderers cpu`):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 24.8 | 10.2 | 24.8 | 378 | +0.4 MB |
+| CPU | Folder: project root | 24.0 | 9.6 | 24.7 | 137 | −0.8 MB |
+| CPU | Folder: 5,000 files, flat | 25.3 | 11.3 | 25.9 | 156 | −0.5 MB |
+| CPU | Folder + `src\main.rs` | 26.9 | 10.8 | 26.9 | 417 | +0.1 MB |
+| CPU | 10 small tabs | 26.1 | 10.1 | 26.3 | 374 | 0.0 MB |
+| CPU | 1 MB file (`1mb.rs`) | 31.6 | 16.5 | 31.6 | 375 | +0.1 MB |
+| CPU | 10 MB file (`10mb.rs`) | 67.3 | 55.2 | 75.4 | 419 | −0.5 MB |
+| CPU | 50 MB file (`50mb.rs`) | 220.7 | 322.1 | 376.9 | 591 | 0.0 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.5 | 170.4 | 201.0 | 484 | +0.4 MB |
+
+- **Status:** All R1.1 budgets passing; `0.0 MB` delta.
+
+---
+
+## Previous Run Detail
+
+### 2026-12-30 12:46 — `#12` (`[F5.1–F5.3, F5.5]`) Tree-Sitter Syntax Highlighting (P0 MVP Complete)
+- **Exe size:** `9.55 MB` (`+1.95 MB` vs `7.60 MB`, adds `tree-sitter` runtime + Rust, JSON, and TOML grammars; well within `≤ 15 MB` R1.3.3 budget)
+- **Tests:** `cargo test` 80/80 across 14 integration test suites, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 34/34
+- **Real-world log stress test (`scripts/real_file_test.ps1` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=146.2 MB`, `preFind=149.8 MB`, `postFind=149.8 MB`, **`findDelta=+0.0 MB`** (off-screen `AttrsList` pruning frees search highlight spans outside `±32` lines)
+  - **GPU:** PASS — `open=344.2 MB`, `preFind=351.2 MB`, `postFind=353.3 MB`, `findDelta=+2.1 MB`
+- **Results (`scripts/bench.ps1` — CPU & GPU renderers):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window (`0` grammars loaded) | 24.4 | 10.2 | 24.4 | 478 | +0.8 MB |
+| CPU | Folder: project root | 24.8 | 10.3 | 24.8 | 138 | +0.9 MB |
+| CPU | Folder: 5,000 files, flat | 25.8 | 11.6 | 26.1 | 156 | +0.5 MB |
+| CPU | Folder + `src\main.rs` (Rust grammar + incremental `Tree`) | 26.8 | 10.8 | 26.8 | 375 | +2.3 MB (+0.4 MB priv) |
+| CPU | 10 small tabs (10 `.rs` tabs, active-only `Tree`) | 26.1 | 10.1 | 26.4 | 403 | +2.2 MB (+0.7 MB priv) |
+| CPU | 1 MB file (`1mb.rs`, windowed Tree-sitter) | 31.5 | 16.5 | 31.5 | 389 | +2.7 MB (+0.6 MB priv) |
+| CPU | 10 MB file (`10mb.rs`, windowed Tree-sitter) | 67.8 | 56.1 | 75.5 | 466 | +2.7 MB (+1.3 MB priv) |
+| CPU | 50 MB file (`50mb.rs`, windowed Tree-sitter) | 220.7 | 322.0 | 376.9 | 590 | +2.4 MB (+0.7 MB priv) |
+| CPU | `librechatlog.txt` (27.7 MB, plain text) | 146.1 | 170.0 | 201.0 | 483 | 0.0 MB |
+| GPU | Empty window | 218.2 | 254.6 | 218.2 | 159 | 0.0 MB |
+| GPU | Folder: project root | 218.3 | 255.3 | 218.3 | 172 | −0.3 MB |
+| GPU | Folder: 5,000 files, flat | 215.0 | 254.7 | 215.0 | 171 | +0.1 MB |
+| GPU | Folder + `src\main.rs` | 225.5 | 256.0 | 225.5 | 1469 | +6.4 MB |
+| GPU | 10 small tabs | 220.4 | 251.6 | 220.4 | 1592 | −2.2 MB |
+| GPU | 1 MB file (`1mb.rs`) | 225.8 | 262.4 | 225.8 | 1627 | +2.4 MB |
+| GPU | 10 MB file (`10mb.rs`) | 261.4 | 295.8 | 264.8 | 1708 | +2.3 MB |
+| GPU | 50 MB file (`50mb.rs`) | 418.6 | 566.6 | 566.3 | 1987 | +6.4 MB |
+| GPU | `librechatlog.txt` (27.7 MB) | 339.7 | 412.3 | 390.3 | 1930 | −4.2 MB |
+
+- **Status:** All R1.1 budgets, R1.3 performance targets, and F5.5 (`≤ 3 MB/grammar`, viewport-proportional highlighting state) passing. Lowering `FULL_PARSE_MAX_BYTES` from `2 MB` to `256 KB` (~7,500 lines) cut `1mb.rs` working set from `81.0 MB` → `31.5 MB` (`−49.5 MB`) while keeping live Rust syntax highlighting across `1mb.rs`, `10mb.rs`, and `50mb.rs`.
+
+---
+
+## Previous Run Detail
+
+### 2026-12-29 15:42 — `#11` (`[F8.1]`) Built-In Formatter & LSP Defaults for Popular Languages
+- **Exe size:** `7.60 MB` (`+0.00 MB` vs `7.60 MB`)
+- **Tests:** `cargo test` 74/74, `cargo clippy --all-targets -- -D warnings` 0 warnings
+- **Real-world log stress test (`scripts/real_file_test.ps1 -Renderers cpu` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=146.5 MB`, `preFind=149.6 MB`, `postFind=151.3 MB`, `findDelta=+1.7 MB`
+- **Results (`scripts/bench.ps1 -Renderers cpu`):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 23.6 | 9.4 | 23.9 | 492 | 0.0 MB |
+| CPU | Folder: project root | 23.9 | 9.5 | 24.3 | 152 | 0.0 MB |
+| CPU | Folder: 5,000 files, flat | 25.3 | 12.1 | 25.4 | 141 | −0.3 MB |
+| CPU | Folder + `src\main.rs` | 24.5 | 10.4 | 24.6 | 357 | −0.4 MB |
+| CPU | 10 small tabs | 23.9 | 9.4 | 24.5 | 375 | +0.1 MB |
+| CPU | 1 MB file | 28.8 | 15.9 | 29.1 | 356 | −0.6 MB |
+| CPU | 10 MB file | 65.1 | 54.8 | 72.3 | 374 | 0.0 MB |
+| CPU | 50 MB file | 218.3 | 321.3 | 376.9 | 683 | −0.2 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.1 | 170.0 | 201.0 | 497 | 0.0 MB |
+
+- **Status:** All R1.1 budgets passing; `0.0 MB` delta.
+
+---
+
+## Previous Run Detail
+
+### 2026-12-29 14:24 — `#11` (`[F8.1]`) Data-Only Language Pack Schema & Registry
+- **Exe size:** `7.60 MB` (`+0.10 MB` vs `7.50 MB`, embeds 28 `languages/<id>/language.json` manifests; 0 new crate dependencies)
+- **Tests:** `cargo test` 74/74, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 34/34
+- **Real-world log stress test (`scripts/real_file_test.ps1 -Renderers cpu` on `testdata/librechatlog.txt`):**
+  - **CPU:** PASS — `open=146.5 MB`, `preFind=149.7 MB`, `postFind=151.4 MB`, `findDelta=+1.6 MB`
+- **Results (`scripts/bench.ps1 -Renderers cpu`):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window | 23.6 | 9.4 | 24.1 | 405 | +0.1 MB |
+| CPU | Folder: project root | 23.9 | 9.6 | 24.3 | 166 | +0.2 MB |
+| CPU | Folder: 5,000 files, flat | 25.6 | 12.0 | 25.7 | 156 | −0.6 MB |
+| CPU | Folder + `src\main.rs` | 24.9 | 10.3 | 24.9 | 388 | +0.1 MB |
+| CPU | 10 small tabs | 23.8 | 9.4 | 24.4 | 451 | −0.8 MB |
+| CPU | 1 MB file | 29.4 | 15.9 | 29.4 | 406 | −0.1 MB |
+| CPU | 10 MB file | 65.1 | 54.9 | 72.3 | 390 | +0.2 MB |
+| CPU | 50 MB file | 218.5 | 321.7 | 376.8 | 624 | 0.0 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.1 | 170.0 | 201.0 | 515 | +0.1 MB |
+
+- **Status:** All R1.1 budgets passing; ~0 MB memory delta (manifest metadata only; grammars/queries remain unloaded until first use in `#12`).
+
+---
+
+## Previous Run Detail
 
 ### 2026-12-29 02:30 — `#14` (`[F12.3]`) Hot-Exit Backup & Crash/Relaunch Recovery
 - **Exe size:** `7.50 MB` (`+0.06 MB` vs `7.44 MB`)

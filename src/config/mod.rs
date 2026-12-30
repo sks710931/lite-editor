@@ -144,6 +144,9 @@ pub struct Settings {
     /// When `true`, subtly highlight the active cursor line behind the text.
     #[serde(default = "default_true")]
     pub highlight_current_line: bool,
+    /// When `true`, highlight source files using lazy Tree-sitter grammars (`F5`).
+    #[serde(default = "default_true")]
+    pub syntax_highlighting: bool,
     /// Timeout for external formatter commands in milliseconds.
     #[serde(
         default = "default_format_timeout_ms",
@@ -163,6 +166,7 @@ impl Default for Settings {
             indent_width: DEFAULT_INDENT_WIDTH,
             show_line_numbers: true,
             highlight_current_line: true,
+            syntax_highlighting: true,
             format_timeout_ms: DEFAULT_FORMAT_TIMEOUT_MS,
             formatters: BTreeMap::new(),
         }

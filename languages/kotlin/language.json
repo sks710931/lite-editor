@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "kotlin",
+  "name": "Kotlin",
+  "extensions": ["kt", "kts"],
+  "filenames": [],
+  "comments": {
+    "line": "//",
+    "block": ["/*", "*/"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "formatter": {
+    "program": "ktfmt",
+    "args": ["-"],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "kotlin-language-server",
+    "args": [],
+    "language_id": "kotlin",
+    "root_markers": ["build.gradle.kts", "build.gradle", "settings.gradle.kts", "pom.xml"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

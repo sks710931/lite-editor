@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "go",
+  "name": "Go",
+  "extensions": ["go"],
+  "filenames": [],
+  "comments": {
+    "line": "//",
+    "block": ["/*", "*/"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"],
+    ["`", "`"]
+  ],
+  "formatter": {
+    "program": "gofmt",
+    "args": [],
+    "stdin": true
+  },
+  "lsp": {
+    "program": "gopls",
+    "args": [],
+    "language_id": "go",
+    "root_markers": ["go.mod", "go.work"],
+    "initialization_options": null
+  },
+  "syntax": null
+}

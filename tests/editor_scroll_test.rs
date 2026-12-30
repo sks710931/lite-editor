@@ -304,3 +304,129 @@ fn set_next_scroll_line_preserves_top_line_on_rebuilt_buffer() {
         "expected viewport top line to stay at 81 instead of scrolling cursor to the bottom"
     );
 }
+
+#[test]
+fn viewport_highlight_handles_upward_scroll_jumps_and_prunes_offscreen_spans() {
+    let _guard = GLOBAL_EDITOR_LOCK.lock().unwrap();
+    use iced_graphics::core::Color;
+    use iced_graphics::core::text::highlighter::Highlighter as _;
+    use iced_graphics::text::editor::HIGHLIGHTER_CLEAN_SENTINEL;
+    use std::ops::Range;
+
+    struct SpanHighlighter {
+        dirty: usize,
+        cursor: usize,
+        highlighted_indices: Vec<usize>,
+    }
+
+    impl iced_graphics::core::text::highlighter::Highlighter for SpanHighlighter {
+        type Settings = ();
+        type Highlight = Color;
+        type Iterator<'a> = std::vec::IntoIter<(Range<usize>, Color)>;
+
+        fn new(_settings: &()) -> Self {
+            Self {
+                dirty: 0,
+                cursor: 0,
+                highlighted_indices: Vec::new(),
+            }
+        }
+
+        fn update(&mut self, _new_settings: &()) {}
+
+        fn change_line(&mut self, line: usize) {
+            if line == HIGHLIGHTER_CLEAN_SENTINEL {
+                self.dirty = HIGHLIGHTER_CLEAN_SENTINEL;
+                return;
+            }
+            self.cursor = line;
+            if line < self.dirty {
+                self.dirty = line;
+            }
+        }
+
+        fn highlight_line(&mut self, line: &str) -> Self::Iterator<'_> {
+            let idx = self.cursor;
+            self.cursor += 1;
+            self.highlighted_indices.push(idx);
+            let span = if line.len() >= 4 { 0..4 } else { 0..line.len() };
+            vec![(span, Color::from_rgb8(0xCE, 0x91, 0x78))].into_iter()
+        }
+
+        fn current_line(&self) -> usize {
+            self.dirty
+        }
+    }
+
+    iced_graphics::text::editor::set_viewport_only_highlight(true);
+
+    let mut text = String::new();
+    for i in 0..300 {
+        text.push_str(&format!("line_{i:04} fn sample()\n"));
+    }
+
+    let bounds = Size::new(840.0, 240.0);
+    let mut plain = PlainText;
+    let mut editor = Editor::with_text(&text);
+    update_editor(&mut editor, bounds, &mut plain);
+
+    // 1. Jump to line 200 and highlight visible viewport.
+    editor.move_to(Cursor {
+        position: Position {
+            line: 200,
+            column: 0,
+        },
+        selection: None,
+    });
+    update_editor(&mut editor, bounds, &mut plain);
+    let initial_top = editor.buffer().scroll().line;
+    let mut hl = SpanHighlighter::new(&());
+    let fmt = |c: &Color| highlighter::Format {
+        color: Some(*c),
+        font: None,
+    };
+    editor.highlight(Font::MONOSPACE, &mut hl, fmt);
+    assert!(!hl.highlighted_indices.is_empty());
+    assert!(
+        !editor.buffer().lines[initial_top]
+            .attrs_list()
+            .spans()
+            .is_empty()
+    );
+
+    // 2. Scroll UP by 6 lines: newly exposed upper lines must be highlighted!
+    hl.highlighted_indices.clear();
+    editor.perform(Action::Scroll { lines: -6 });
+    update_editor(&mut editor, bounds, &mut plain);
+    let up_top = editor.buffer().scroll().line;
+    assert!(up_top < initial_top);
+    editor.highlight(Font::MONOSPACE, &mut hl, fmt);
+    assert!(
+        hl.highlighted_indices.contains(&up_top),
+        "expected upward-scrolled line {up_top} to be highlighted, saw {:?}",
+        hl.highlighted_indices
+    );
+
+    // 3. Jump far back to line 10: lines near 200 (> 32 margin away) must have AttrsList spans pruned.
+    editor.move_to(Cursor {
+        position: Position {
+            line: 10,
+            column: 0,
+        },
+        selection: None,
+    });
+    update_editor(&mut editor, bounds, &mut plain);
+    editor.highlight(Font::MONOSPACE, &mut hl, fmt);
+    assert!(
+        editor.buffer().lines[initial_top]
+            .attrs_list()
+            .spans()
+            .is_empty()
+            || editor.buffer().lines[initial_top]
+                .attrs_list()
+                .spans()
+                .len()
+                == 1,
+        "expected off-screen line {initial_top} spans to be reset to plain default attrs"
+    );
+}

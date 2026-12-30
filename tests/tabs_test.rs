@@ -5,7 +5,7 @@ use std::path::Path;
 
 use lite_editor::core::tabs::{
     DEHYDRATE_MAX_BYTES, cycle_index, display_labels, next_active_after_close, paths_equal,
-    should_dehydrate,
+    should_dehydrate, should_reuse_active_tab,
 };
 
 #[test]
@@ -73,4 +73,19 @@ fn should_dehydrate_respects_threshold() {
     assert!(should_dehydrate(DEHYDRATE_MAX_BYTES - 1));
     assert!(!should_dehydrate(DEHYDRATE_MAX_BYTES));
     assert!(!should_dehydrate(28 * 1024 * 1024));
+}
+
+#[test]
+fn interactive_file_open_reuses_clean_tab_and_preserves_dirty_tab() {
+    // Interactive opens (Explorer click / Open File): reuse any clean active tab,
+    // even when it already holds a saved file, and open a new tab only when dirty.
+    assert!(should_reuse_active_tab(false, false, true, true));
+    assert!(should_reuse_active_tab(false, true, false, true));
+    assert!(!should_reuse_active_tab(true, true, false, true));
+    assert!(!should_reuse_active_tab(true, false, false, true));
+
+    // Batch CLI opens (`lite-editor a.rs b.rs`): reuse only the initial empty Untitled tab.
+    assert!(should_reuse_active_tab(false, false, true, false));
+    assert!(!should_reuse_active_tab(false, true, false, false));
+    assert!(!should_reuse_active_tab(true, false, false, false));
 }
