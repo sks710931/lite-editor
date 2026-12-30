@@ -1,0 +1,44 @@
+name: CI & R1 Memory Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check-and-memory-gate:
+    name: Windows x64 — Build, Tests & R1 Memory Gate
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify formatting (rustfmt)
+        run: cargo fmt --all -- --check
+
+      - name: Lint (clippy -D warnings)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run unit & integration tests
+        run: cargo test
+
+      - name: Self-test R1 memory regression gate logic
+        run: powershell -File scripts/memory_gate.ps1 -SelfTest
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Run R1 memory & typing latency gate
+        run: powershell -File scripts/memory_gate.ps1

@@ -1,0 +1,26 @@
+{
+  "description": "R1.1 / R1.2.6 / R1.2.7 CPU memory baseline for Lite Editor (Windows x64 release)",
+  "updated": "2026-12-30",
+  "max_regression_pct": 10.0,
+  "noise_floor_mb": 2.0,
+  "max_idle_delta_mb": 5.0,
+  "max_exe_mb": 15.0,
+  "hard_limits_taskmgr_priv_ws_mb": {
+    "empty_window": 20.0,
+    "folder_and_file": 25.0,
+    "file_10mb": 80.0,
+    "explorer_5000_delta": 10.0,
+    "per_extra_small_tab": 3.0
+  },
+  "baseline_bench_cpu": {
+    "Empty window": { "ws_mb": 24.8, "private_mb": 10.2 },
+    "Folder: project root": { "ws_mb": 24.8, "private_mb": 10.3 },
+    "Folder: 5000 files, flat": { "ws_mb": 25.8, "private_mb": 11.6 },
+    "Folder + src\\main.rs": { "ws_mb": 26.9, "private_mb": 10.8 },
+    "10 small tabs": { "ws_mb": 26.1, "private_mb": 10.1 },
+    "1 MB file": { "ws_mb": 31.6, "private_mb": 16.5 },
+    "10 MB file": { "ws_mb": 67.8, "private_mb": 56.1 },
+    "50 MB file": { "ws_mb": 220.7, "private_mb": 322.1 }
+  },
+  "baseline_taskmgr_empty_priv_ws_mb": 8.5
+}

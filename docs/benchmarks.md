@@ -45,10 +45,28 @@ Chronological memory and startup benchmark log tracked after every completed cod
 | 2026-12-29 15:42 | `#11`: Built-in formatter & LSP defaults for popular languages | 7.60 | 23.6 / 9.4 | 24.5 / 10.4 | 25.3 / 12.1 | 65.1 / 54.8 | 218.3 / 321.3 | 374 ms | **0.0 MB delta**; +0.00 MB exe; 13 pack manifests enriched |
 | 2026-12-30 12:46 | `#12`: Tree-sitter syntax highlighting (`F5.1–F5.3, F5.5`) — **MVP Complete** | 9.55 | 24.4 / 10.2 | 26.8 / 10.8 | 25.8 / 11.6 | 67.8 / 56.1 | 220.7 / 322.0 | 466 ms | **+0.4 MB priv** on Rust (`≤ 3 MB` F5.5 ✅); 256 KB hybrid windowed cap (`1mb.rs` 31.5 / 16.5 MB) |
 | 2026-12-30 13:05 | Clean-tab reuse on open + `Close Folder` closes all tabs | 9.55 | 24.8 / 10.2 | 26.9 / 10.8 | 25.3 / 11.3 | 67.3 / 55.2 | 220.7 / 322.1 | 419 ms | **0.0 MB delta**; +0.00 MB exe; `menu_test.ps1` 37/37 |
+| 2026-12-30 13:21 | `#51` & `#49`: 10 MB typing latency (`p95 6.44 ms`) + PR R1 memory gate | 9.55 | 24.5 / 10.1 | 27.1 / 10.9 | 26.5 / 12.2 | 67.9 / 56.2 | 221.2 / 322.6 | 730 ms | **TaskMgr Priv WS: 8.6 / 9.1 / 49.4 MB**; `memory_gate.ps1` PASS |
 
 ---
 
 ## Latest Run Detail
+
+### 2026-12-30 13:21 — `#51` (`[R1.3.2]`) 10 MB Typing Latency & `#49` (`[R1.2.6 / R1.2.7]`) Automated R1 Memory Gate
+- **Exe size:** `9.55 MB` (`+0.00 MB` vs `9.55 MB`, limit `≤ 15.0 MB`)
+- **Tests:** `cargo test` 82/82 across 15 integration test suites, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/memory_gate.ps1 -SelfTest` PASS, `scripts/memory_gate.ps1` PASS
+- **Task Manager Private Working Set (`R1.1`):**
+  - **Empty window:** `8.6 MB` (budget `≤ 10.0 MB` ✅, hard `20.0 MB`)
+  - **Folder + `src\main.rs`:** `9.1 MB` (budget `≤ 15.0 MB` ✅, hard `25.0 MB`)
+  - **10 MB file (`10mb.rs`):** `49.4 MB` (budget `≤ 60.0 MB` ✅, hard `80.0 MB`)
+- **10 MB Typing & Scroll Latency (`R1.3.2`, `examples/typing_latency.rs --assert`, 115,098 lines with windowed Rust Tree-sitter):**
+  - **Char Insert:** `p50 = 4.73 ms`, **`p95 = 6.44 ms`**, `p99 = 7.32 ms`, `max = 7.92 ms` (`≤ 16.0 ms` ✅)
+  - **Enter:** `p50 = 5.67 ms`, **`p95 = 6.94 ms`**, `p99 = 7.39 ms`, `max = 7.60 ms` (`≤ 16.0 ms` ✅)
+  - **Backspace:** `p50 = 5.07 ms`, **`p95 = 8.37 ms`**, `p99 = 9.46 ms`, `max = 11.45 ms` (`≤ 16.0 ms` ✅)
+  - **Scroll:** `p50 = 1.90 ms`, **`p95 = 3.35 ms`**, `p99 = 3.81 ms`, `max = 6.54 ms` (`≤ 16.0 ms` ✅)
+
+---
+
+## Previous Run Detail
 
 ### 2026-12-30 13:05 — Clean-Tab Reuse on File Open & `Close Folder` Tab Cleanup
 - **Exe size:** `9.55 MB` (`+0.00 MB` vs `9.55 MB`)

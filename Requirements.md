@@ -20,9 +20,9 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 
 | Scenario | Budget | Hard limit | Current |
 |---|---|---|---|
-| Empty window | ≤ 10 MB | 20 MB | 7.6 MB ✅ |
-| Folder open + small source file | ≤ 15 MB | 25 MB | ~10 MB ✅ |
-| 10 MB file open | ≤ 60 MB | 80 MB | 48.9 MB ✅ |
+| Empty window | ≤ 10 MB | 20 MB | 8.6 MB ✅ |
+| Folder open + small source file | ≤ 15 MB | 25 MB | 9.1 MB ✅ |
+| 10 MB file open | ≤ 60 MB | 80 MB | 49.4 MB ✅ |
 | Scrolling through a whole file | no growth | +5 MB | flat ✅ |
 | Explorer with 5,000 entries | ≤ +5 MB over the folder baseline | +10 MB | +2 MB ✅ |
 | Each additional open tab (small file) | ≤ 1 MB | 3 MB | ~0.08 MB ✅ |
@@ -37,8 +37,8 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | R1.2.3 | Single process. External tools (language servers, formatters, git) are separate processes, started **on demand** and stopped when idle. | 🟡 | [#28](https://github.com/sks710931/lite-editor/issues/28) |
 | R1.2.4 | **Lazy everything:** load directories on expand, and load grammars and language packs on first use of a language. Never preload. | 🟡 | [#32](https://github.com/sks710931/lite-editor/issues/32) |
 | R1.2.5 | **Viewport-proportional work:** only visible lines are shaped, highlighted and turned into widgets. Off-screen data is freed. | ✅ | — |
-| R1.2.6 | Every feature PR records its memory delta (`scripts/bench.ps1`). A regression above 10 % or over budget blocks the merge. | 🟡 | [#49](https://github.com/sks710931/lite-editor/issues/49) |
-| R1.2.7 | Any feature that adds more than 5 MB at idle must be off by default or explicitly approved. | ⬜ | [#49](https://github.com/sks710931/lite-editor/issues/49) |
+| R1.2.6 | Every feature PR records its memory delta (`scripts/bench.ps1`). A regression above 10 % or over budget blocks the merge. | ✅ | — |
+| R1.2.7 | Any feature that adds more than 5 MB at idle must be off by default or explicitly approved. | ✅ | — |
 | R1.2.8 | Caches are bounded (size or count) and documented. No unbounded growth over a long session. | 🟡 | [#50](https://github.com/sks710931/lite-editor/issues/50) |
 | R1.2.9 | External processes (LSP etc.) are reported separately from the editor's own memory, e.g. in an About or status view. | ⬜ | [#31](https://github.com/sks710931/lite-editor/issues/31) |
 
@@ -47,7 +47,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | ID | Target | Status | Issue |
 |---|---|---|---|
 | R1.3.1 | Cold start to an interactive window ≤ 500 ms | ✅ ~400 ms | — |
-| R1.3.2 | Typing latency ≤ 16 ms (one frame at 60 Hz) on files up to 10 MB | ⬜ measure | [#51](https://github.com/sks710931/lite-editor/issues/51) |
+| R1.3.2 | Typing latency ≤ 16 ms (one frame at 60 Hz) on files up to 10 MB | ✅ ~6.4 ms p95 | — |
 | R1.3.3 | Release exe ≤ 15 MB, a single file, no installer required | ✅ 9.55 MB | — |
 | R1.3.4 | Open a 10 MB file in ≤ 1 s | ✅ ~0.5 s | — |
 
