@@ -20,8 +20,8 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 
 | Scenario | Budget | Hard limit | Current |
 |---|---|---|---|
-| Empty window | ≤ 10 MB | 20 MB | 8.6 MB ✅ |
-| Folder open + small source file | ≤ 15 MB | 25 MB | 9.1 MB ✅ |
+| Empty window | ≤ 10 MB | 20 MB | 7.8 MB ✅ |
+| Folder open + small source file | ≤ 15 MB | 25 MB | 9.2 MB ✅ |
 | 10 MB file open | ≤ 60 MB | 80 MB | 49.4 MB ✅ |
 | Scrolling through a whole file | no growth | +5 MB | flat ✅ |
 | Explorer with 5,000 entries | ≤ +5 MB over the folder baseline | +10 MB | +2 MB ✅ |
@@ -35,7 +35,7 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | R1.2.1 | No Electron, no WebView, no embedded browser or JS runtime. Native Rust only. | ✅ | — |
 | R1.2.2 | **CPU renderer by default.** The GPU renderer (~+190 MB) is opt-in via a setting. | ✅ | — |
 | R1.2.3 | Single process. External tools (language servers, formatters, git) are separate processes, started **on demand** and stopped when idle. | 🟡 | [#28](https://github.com/sks710931/lite-editor/issues/28) |
-| R1.2.4 | **Lazy everything:** load directories on expand, and load grammars and language packs on first use of a language. Never preload. | 🟡 | [#32](https://github.com/sks710931/lite-editor/issues/32) |
+| R1.2.4 | **Lazy everything:** load directories on expand, and load grammars and language packs on first use of a language. Never preload. | ✅ | — |
 | R1.2.5 | **Viewport-proportional work:** only visible lines are shaped, highlighted and turned into widgets. Off-screen data is freed. | ✅ | — |
 | R1.2.6 | Every feature PR records its memory delta (`scripts/bench.ps1`). A regression above 10 % or over budget blocks the merge. | ✅ | — |
 | R1.2.7 | Any feature that adds more than 5 MB at idle must be off by default or explicitly approved. | ✅ | — |
@@ -47,8 +47,8 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | ID | Target | Status | Issue |
 |---|---|---|---|
 | R1.3.1 | Cold start to an interactive window ≤ 500 ms | ✅ ~400 ms | — |
-| R1.3.2 | Typing latency ≤ 16 ms (one frame at 60 Hz) on files up to 10 MB | ✅ ~6.4 ms p95 | — |
-| R1.3.3 | Release exe ≤ 15 MB, a single file, no installer required | ✅ 9.55 MB | — |
+| R1.3.2 | Typing latency ≤ 16 ms (one frame at 60 Hz) on files up to 10 MB | ✅ ~5.5 ms p95 | — |
+| R1.3.3 | Core release exe ≤ 15 MB (no compiled-in grammars); portable zip with `languages/` packs, no installer required | ✅ 8.51 MB | — |
 | R1.3.4 | Open a 10 MB file in ≤ 1 s | ✅ ~0.5 s | — |
 
 ---
@@ -110,8 +110,8 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 |---|---|---|---|---|
 | F5.1 | Tree-sitter highlighting, with the language detected from the file extension | P0 | ✅ | — |
 | F5.2 | Highlight only the visible range plus a margin; incremental reparse on edit | P0 | ✅ | — |
-| F5.3 | Grammars load lazily on first use and come from language packs (F8) | P0 | ✅ | — |
-| F5.4 | Built-in languages at minimum: Rust, Python, JavaScript/TypeScript, JSON, TOML, Markdown, C/C++ | P1 | ⬜ | [#26](https://github.com/sks710931/lite-editor/issues/26) |
+| F5.3 | Grammars load lazily on first use as external shared libraries (`grammar.dll`) from language packs (F8); zero grammars compiled into `lite-editor.exe` | P0 | ✅ | — |
+| F5.4 | Bundled external language packs (`grammar.dll` + `highlights.scm`) at minimum: Rust, Python, JavaScript/TypeScript/TSX, JSON, TOML, Markdown, C/C++ | P1 | 🟡 (Rust, JSON, TOML) | [#26](https://github.com/sks710931/lite-editor/issues/26) |
 | F5.5 | Memory: each loaded grammar ≤ 3 MB; highlighting state proportional to the viewport | P0 | ✅ | — |
 
 ## F6. Code formatting
@@ -137,10 +137,11 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 
 | ID | Requirement | Pri | Status | Issue |
 |---|---|---|---|---|
-| F8.1 | A language pack is **data, not code**: file extensions, Tree-sitter grammar, highlight queries, comment tokens, formatter command, LSP command | P0 | ✅ | — |
-| F8.2 | Packs live in a folder (`%APPDATA%\LiteEditor\languages\`); adding one needs no rebuild | P1 | ⬜ | [#32](https://github.com/sks710931/lite-editor/issues/32) |
+| F8.1 | A language pack is **data, not code**: file extensions, Tree-sitter grammar (`grammar.dll`), highlight queries (`.scm`), comment tokens, formatter command, LSP command | P0 | ✅ | — |
+| F8.2 | Packs live in external folders (`<exe_dir>\languages\` and `%APPDATA%\LiteEditor\languages\`); adding or overriding one needs no rebuild | P1 | ✅ | — |
 | F8.3 | No in-process scripting host. If code plugins are ever added, they run out of process or in a capped WASM sandbox with their own memory budget | P2 | ⬜ | [#44](https://github.com/sks710931/lite-editor/issues/44) |
 | F8.4 | VS Code extension compatibility is **not** a goal (it would need a Node.js host, against R1) | n/a | n/a | — |
+| F8.5 | Unload unused `grammar.dll` libraries (`FreeLibrary`) when no open tabs use that language or over a bounded cache cap | P1 | ⬜ | [#53](https://github.com/sks710931/lite-editor/issues/53) |
 
 ## F9. Git
 
@@ -178,9 +179,10 @@ CPU renderer, using `scripts/compare_taskmgr.ps1` / `scripts/bench.ps1`.
 | ID | Requirement | Pri | Status | Issue |
 |---|---|---|---|---|
 | F12.1 | Native Windows 10/11 x64 app; works fully offline; no telemetry | P0 | ✅ | — |
-| F12.2 | Portable single exe; installer optional | P0 | ✅ | — |
+| F12.2 | Portable distribution: standalone core `.exe` (graceful plain-text fallback without packs) + portable folder/zip with `languages/`; installer optional | P0 | ✅ | — |
 | F12.3 | No data loss: atomic saves, an unsaved-changes prompt, and backup/hot-exit of unsaved buffers | P0 | ✅ | — |
 | F12.4 | Automated tests: unit tests, a headless editor memory test, a menu UI test, and memory benchmarks | P0 | ✅ | — |
+| F12.5 | Automated portable release `.zip` packaging (`lite-editor.exe` + prebuilt `languages/` packs) | P1 | ⬜ | [#54](https://github.com/sks710931/lite-editor/issues/54) |
 
 ---
 

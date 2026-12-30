@@ -10,6 +10,7 @@ use iced_graphics::core::text::{LineHeight, Wrapping};
 use iced_graphics::core::{Font, Pixels, Size};
 use iced_graphics::text::Editor;
 
+use lite_editor::plugins::LanguageRegistry;
 use lite_editor::syntax::{FULL_PARSE_MAX_BYTES, SyntaxSession};
 
 #[test]
@@ -23,9 +24,11 @@ fn typing_and_scrolling_on_large_rust_buffer_stay_fast_and_windowed() {
     let mut editor = Editor::with_text(&text);
     drop(text);
 
+    let languages = LanguageRegistry::discover();
+    let rust_pack = languages.get("rust");
     let mut session = SyntaxSession::new();
     let line_count = editor.line_count();
-    session.sync_document(Some("rust"), true, line_count, |row| {
+    session.sync_document(rust_pack, true, line_count, |row| {
         editor.line(row).map(|l| Cow::Owned(l.text.into_owned()))
     });
     assert!(session.snapshot().is_windowed());

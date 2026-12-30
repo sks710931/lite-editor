@@ -29,7 +29,7 @@
     "initialization_options": null
   },
   "syntax": {
-    "grammar": { "builtin": "javascript" },
+    "grammar": { "library": "grammar.dll", "symbol": "tree_sitter_javascript" },
     "highlights": "highlights.scm",
     "injections": "injections.scm",
     "locals": "locals.scm"

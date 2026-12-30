@@ -29,7 +29,7 @@
     "initialization_options": null
   },
   "syntax": {
-    "grammar": { "builtin": "tsx" },
+    "grammar": { "library": "grammar.dll", "symbol": "tree_sitter_tsx" },
     "highlights": "highlights.scm",
     "injections": null,
     "locals": "locals.scm"

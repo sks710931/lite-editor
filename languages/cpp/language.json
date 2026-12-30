@@ -28,7 +28,7 @@
     "initialization_options": null
   },
   "syntax": {
-    "grammar": { "builtin": "cpp" },
+    "grammar": { "library": "grammar.dll", "symbol": "tree_sitter_cpp" },
     "highlights": "highlights.scm",
     "injections": null,
     "locals": null

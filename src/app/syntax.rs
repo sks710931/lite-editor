@@ -5,29 +5,22 @@ use iced_graphics::text::editor as gfx_editor;
 use tree_sitter::Point;
 
 use super::Editor;
-use crate::plugins::GrammarSource;
 use crate::syntax::EditDelta;
 
 impl Editor {
-    /// Resolve the active tab's built-in Tree-sitter grammar ID from `self.languages`, if any.
-    pub(super) fn active_builtin_grammar(&self) -> Option<String> {
-        let path = self.active_doc().path.as_deref()?;
-        let pack = self.languages.for_path(path)?;
-        let syntax = pack.manifest.syntax.as_ref()?;
-        match &syntax.grammar {
-            GrammarSource::Builtin(id) => Some(id.clone()),
-            GrammarSource::Library { .. } => None,
-        }
-    }
-
-    /// Parse (or switch to `> 2 MB` windowed mode / clear on plain text) for the active tab.
+    /// Parse (or switch to `> 256 KB` windowed mode / clear on plain text) for the active tab.
     pub(super) fn sync_active_syntax(&mut self) {
-        let grammar_id = self.active_builtin_grammar();
+        let pack = self
+            .active_doc()
+            .path
+            .as_deref()
+            .and_then(|p| self.languages.for_path(p))
+            .cloned();
         let enabled = self.settings.syntax_highlighting;
         let line_count = self.content.line_count();
         let content = &self.content;
         self.syntax
-            .sync_document(grammar_id.as_deref(), enabled, line_count, |row| {
+            .sync_document(pack.as_ref(), enabled, line_count, |row| {
                 content.line(row).map(|l| l.text)
             });
         gfx_editor::set_capture_highlight_window(self.syntax.snapshot().is_active());

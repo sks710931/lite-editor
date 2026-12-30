@@ -31,14 +31,19 @@ jobs:
       - name: Lint (clippy -D warnings)
         run: cargo clippy --all-targets -- -D warnings
 
+      - name: Build external Tree-sitter grammar DLL packs (Model B)
+        run: powershell -File scripts/build_grammars.ps1
+
       - name: Run unit & integration tests
         run: cargo test
 
       - name: Self-test R1 memory regression gate logic
         run: powershell -File scripts/memory_gate.ps1 -SelfTest
 
-      - name: Build release binary
-        run: cargo build --release
+      - name: Build release binary & stage portable languages/ folder
+        run: |
+          cargo build --release
+          powershell -File scripts/build_grammars.ps1
 
       - name: Run R1 memory & typing latency gate
         run: powershell -File scripts/memory_gate.ps1

@@ -4,6 +4,7 @@
 //! rest of the codebase remains platform-neutral.
 
 pub mod dialogs;
+pub mod dynlib;
 pub mod format;
 pub mod menu;
 pub mod process;

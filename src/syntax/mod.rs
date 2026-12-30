@@ -14,6 +14,6 @@ pub mod theme;
 
 pub use highlight::{HighlightKind, compose_line_highlights, highlight_window};
 pub use line_index::EditDelta;
-pub use registry::{CompiledSyntax, SyntaxRegistry};
+pub use registry::{CompiledSyntax, MAX_QUERY_BYTES, SyntaxRegistry, load_pack_syntax};
 pub use session::{FULL_PARSE_MAX_BYTES, SyntaxSession, SyntaxSnapshot, VIEWPORT_MARGIN_LINES};
 pub use theme::{SyntaxToken, TokenStyle};

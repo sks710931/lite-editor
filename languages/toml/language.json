@@ -27,7 +27,7 @@
     "initialization_options": null
   },
   "syntax": {
-    "grammar": { "builtin": "toml" },
+    "grammar": { "library": "grammar.dll", "symbol": "tree_sitter_toml" },
     "highlights": "highlights.scm",
     "injections": null,
     "locals": null

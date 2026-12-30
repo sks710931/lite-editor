@@ -5,8 +5,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::manifest::{
-    CURRENT_SCHEMA_VERSION, CommentConfig, GrammarSource, LanguageManifest, LspConfig,
-    MANIFEST_FILENAME, SyntaxConfig,
+    CURRENT_SCHEMA_VERSION, CommentConfig, LanguageManifest, LspConfig, MANIFEST_FILENAME,
+    SyntaxConfig,
 };
 
 /// Hard size cap (64 KB) on any `language.json` file to prevent unbounded manifest allocations (`R1.2.8`).
@@ -222,24 +222,15 @@ fn validate_lsp(lsp: &LspConfig) -> Result<(), ManifestError> {
 }
 
 fn validate_syntax(syntax: &SyntaxConfig) -> Result<(), ManifestError> {
-    match &syntax.grammar {
-        GrammarSource::Builtin(id) => {
-            if !is_valid_id(id) {
-                return Err(invalid(
-                    "syntax.grammar.builtin",
-                    format!("'{id}' is not a valid built-in grammar id"),
-                ));
-            }
-        }
-        GrammarSource::Library { library, symbol } => {
-            validate_pack_relative_path(library, "syntax.grammar.library")?;
-            if !is_valid_c_symbol(symbol) {
-                return Err(invalid(
-                    "syntax.grammar.symbol",
-                    format!("'{symbol}' must be a valid C identifier (e.g. 'tree_sitter_rust')"),
-                ));
-            }
-        }
+    validate_pack_relative_path(&syntax.grammar.library, "syntax.grammar.library")?;
+    if !is_valid_c_symbol(&syntax.grammar.symbol) {
+        return Err(invalid(
+            "syntax.grammar.symbol",
+            format!(
+                "'{}' must be a valid C identifier (e.g. 'tree_sitter_rust')",
+                syntax.grammar.symbol
+            ),
+        ));
     }
     validate_pack_relative_path(&syntax.highlights, "syntax.highlights")?;
     if let Some(inj) = &syntax.injections {

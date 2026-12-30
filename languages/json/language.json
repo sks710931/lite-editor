@@ -26,7 +26,7 @@
     "initialization_options": null
   },
   "syntax": {
-    "grammar": { "builtin": "json" },
+    "grammar": { "library": "grammar.dll", "symbol": "tree_sitter_json" },
     "highlights": "highlights.scm",
     "injections": null,
     "locals": null

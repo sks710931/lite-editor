@@ -24,6 +24,7 @@ use iced_graphics::text::editor::{
     with_highlight_window,
 };
 
+use lite_editor::plugins::LanguageRegistry;
 use lite_editor::syntax::{SyntaxSession, SyntaxSnapshot, SyntaxToken};
 
 const TARGET_P95_MS: f64 = 16.0;
@@ -224,9 +225,11 @@ fn main() {
     let mut editor = Editor::with_text(&text);
     drop(text);
 
+    let languages = LanguageRegistry::discover();
+    let rust_pack = languages.get("rust");
     let mut session = SyntaxSession::new();
     let line_count = editor.line_count();
-    session.sync_document(Some("rust"), true, line_count, |row| {
+    session.sync_document(rust_pack, true, line_count, |row| {
         editor.line(row).map(|l| Cow::Owned(l.text.into_owned()))
     });
     let mut hl = BenchSyntaxHighlighter::new(&session.snapshot());

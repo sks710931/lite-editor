@@ -49,9 +49,48 @@ impl LanguageRegistry {
         Self::default()
     }
 
-    /// Create a registry seeded with all built-in language packs.
+    /// Create a registry seeded with embedded fallback language metadata (`pack_dir = None`).
     pub fn builtins() -> Self {
         super::builtins::load_builtin_registry()
+    }
+
+    /// Discover language packs using Model B's layered override order (`F8.2`, `R1.2.4`):
+    /// 1. Embedded fallback metadata (so bare `lite-editor.exe` still resolves extensions/formatters)
+    /// 2. Bundled portable `languages/` folder (`<exe_dir>\languages\` or workspace `./languages`)
+    /// 3. User drop-in packs in `%APPDATA%\LiteEditor\languages\` (highest precedence)
+    ///
+    /// Reads only lightweight `language.json` manifests; `grammar.dll` and `.scm` files stay unloaded.
+    pub fn discover() -> Self {
+        let mut reg = Self::builtins();
+        let portable = Self::portable_languages_dir();
+        if let Some(ref dir) = portable {
+            let _ = reg.load_directory(dir);
+        }
+        if let Some(user_dir) = Self::user_languages_dir()
+            && portable.as_deref() != Some(user_dir.as_path())
+        {
+            let _ = reg.load_directory(&user_dir);
+        }
+        reg
+    }
+
+    /// Bundled `languages/` directory next to `lite-editor.exe` (or `./languages` in dev/test runs).
+    pub fn portable_languages_dir() -> Option<PathBuf> {
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(exe_dir) = exe.parent()
+        {
+            let candidate = exe_dir.join("languages");
+            if candidate.is_dir() {
+                return Some(candidate);
+            }
+        }
+        let cwd_candidate = PathBuf::from("languages");
+        cwd_candidate.is_dir().then_some(cwd_candidate)
+    }
+
+    /// User drop-in language pack directory (`%APPDATA%\LiteEditor\languages\`, `F8.2`).
+    pub fn user_languages_dir() -> Option<PathBuf> {
+        std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("LiteEditor").join("languages"))
     }
 
     /// Number of registered language packs.

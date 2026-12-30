@@ -46,10 +46,43 @@ Chronological memory and startup benchmark log tracked after every completed cod
 | 2026-12-30 12:46 | `#12`: Tree-sitter syntax highlighting (`F5.1–F5.3, F5.5`) — **MVP Complete** | 9.55 | 24.4 / 10.2 | 26.8 / 10.8 | 25.8 / 11.6 | 67.8 / 56.1 | 220.7 / 322.0 | 466 ms | **+0.4 MB priv** on Rust (`≤ 3 MB` F5.5 ✅); 256 KB hybrid windowed cap (`1mb.rs` 31.5 / 16.5 MB) |
 | 2026-12-30 13:05 | Clean-tab reuse on open + `Close Folder` closes all tabs | 9.55 | 24.8 / 10.2 | 26.9 / 10.8 | 25.3 / 11.3 | 67.3 / 55.2 | 220.7 / 322.1 | 419 ms | **0.0 MB delta**; +0.00 MB exe; `menu_test.ps1` 37/37 |
 | 2026-12-30 13:21 | `#51` & `#49`: 10 MB typing latency (`p95 6.44 ms`) + PR R1 memory gate | 9.55 | 24.5 / 10.1 | 27.1 / 10.9 | 26.5 / 12.2 | 67.9 / 56.2 | 221.2 / 322.6 | 730 ms | **TaskMgr Priv WS: 8.6 / 9.1 / 49.4 MB**; `memory_gate.ps1` PASS |
+| 2026-12-30 14:22 | `#32`: Model B external `grammar.dll` packs (`0` compiled-in grammars) | **8.51** | 24.8 / 10.2 | 27.1 / 11.0 | 25.7 / 12.1 | 68.1 / 56.0 | 220.8 / 322.0 | 468 ms | **−1.04 MB exe**; **TaskMgr Priv WS: 7.8 / 9.2 / 49.4 MB**; typing `p95 5.47 ms` |
 
 ---
 
 ## Latest Run Detail
+
+### 2026-12-30 14:22 — `#32` (`[F8.2 / R1.2.4]`) Model B Pivot: Lean `.exe` + External `grammar.dll` Language Packs
+- **Exe size:** **`8.51 MB`** (**`−1.04 MB`** vs `9.55 MB`; zero compiled-in grammar crates — `rust/grammar.dll` `1,095 KB`, `json/grammar.dll` `14 KB`, `toml/grammar.dll` `30.5 KB` loaded on demand via Win32 `LoadLibraryW` / `FreeLibrary`)
+- **Tests:** `cargo test` 82/82, `cargo clippy --all-targets -- -D warnings` 0 warnings, `scripts/menu_test.ps1` 37/37, `scripts/real_file_test.ps1 -Renderers cpu` PASS (`findDelta +1.6 MB`), `scripts/memory_gate.ps1` PASS
+- **Task Manager Private Working Set (`R1.1`):**
+  - **Empty window (`0` DLLs loaded):** **`7.8 MB`** (`≤ 10.0 MB` ✅)
+  - **Folder + `src\main.rs` (`rust/grammar.dll` dynamically loaded):** **`9.2 MB`** (`≤ 15.0 MB` ✅)
+  - **10 MB Rust file (`10mb.rs`):** **`49.4 MB`** (`≤ 60.0 MB` ✅)
+- **10 MB Typing & Scroll Latency (`R1.3.2`, `examples/typing_latency.rs --assert`):**
+  - **Char Insert:** `p50 = 4.03 ms`, **`p95 = 5.47 ms`**, `p99 = 7.24 ms` (`≤ 16.0 ms` ✅)
+  - **Enter:** `p50 = 4.84 ms`, **`p95 = 6.20 ms`**, `p99 = 6.85 ms` (`≤ 16.0 ms` ✅)
+  - **Backspace:** `p50 = 4.35 ms`, **`p95 = 6.39 ms`**, `p99 = 6.89 ms` (`≤ 16.0 ms` ✅)
+  - **Scroll:** `p50 = 1.38 ms`, **`p95 = 3.10 ms`**, `p99 = 3.54 ms` (`≤ 16.0 ms` ✅)
+- **Results (`scripts/bench.ps1 -Renderers cpu`):**
+
+| Renderer | Scenario | Working Set (MB) | Private (MB) | Peak WS (MB) | Ready (ms) | Delta vs Prev WS |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Empty window (`0` DLLs loaded) | 24.8 | 10.2 | 24.8 | 398 | +0.3 MB |
+| CPU | Folder: project root | 24.1 | 9.6 | 24.5 | 138 | +0.2 MB |
+| CPU | Folder: 5,000 files, flat | 25.7 | 12.1 | 26.3 | 141 | −0.8 MB |
+| CPU | Folder + `src\main.rs` (`rust/grammar.dll`) | 27.1 | 11.0 | 27.1 | 374 | 0.0 MB |
+| CPU | 10 small tabs | 26.3 | 10.6 | 26.3 | 372 | −0.6 MB |
+| CPU | 1 MB file (`1mb.rs`) | 31.7 | 16.6 | 31.7 | 469 | +0.3 MB |
+| CPU | 10 MB file (`10mb.rs`) | 68.1 | 56.0 | 75.7 | 468 | +0.2 MB |
+| CPU | 50 MB file (`50mb.rs`) | 220.8 | 322.0 | 377.0 | 686 | −0.4 MB |
+| CPU | `librechatlog.txt` (27.7 MB) | 146.3 | 170.0 | 201.1 | 466 | 0.0 MB |
+
+- **Status:** All R1.1 budgets and R1.3 targets sustained with `0.0 MB` memory regression and `−1.04 MB` leaner core binary.
+
+---
+
+## Previous Run Detail
 
 ### 2026-12-30 13:21 — `#51` (`[R1.3.2]`) 10 MB Typing Latency & `#49` (`[R1.2.6 / R1.2.7]`) Automated R1 Memory Gate
 - **Exe size:** `9.55 MB` (`+0.00 MB` vs `9.55 MB`, limit `≤ 15.0 MB`)
@@ -545,15 +578,50 @@ Chronological memory and startup benchmark log tracked after every completed cod
 
 ---
 
-## Reference Comparisons (Task Manager Private WS, 2026-12-28)
+## Reference Comparisons vs Sublime Text 4, Zed & VS Code (2026-12-30, Post-MVP)
 
-Measured on the same machine via `scripts/compare_taskmgr.ps1`:
+Measured empirically on the same Windows x64 machine via `scripts/compare_editors.ps1` using clean,
+isolated throwaway sandboxes (`--safe-mode` / `--user-data-dir`, extensions & LSP disabled across
+all editors for an apples-to-apples core editor comparison; metrics summed across each editor's
+full process tree):
 
-| Editor | Empty Window | 10 MB File | Processes |
-|---|---:|---:|---:|
-| **Lite Editor (CPU)** | **7.6 MB** | **48.9 MB** | 1 |
-| Windows Notepad 11 | 43.8 MB | n/a | 1 |
-| VS Code 1.108 (`--disable-extensions`) | 522.6 MB | 680.9 MB | 7 |
+### Disk & Install Footprint
+
+| Editor | Version | Main Binary | Total Install Size | Relative Footprint |
+|---|---|---:|---:|---:|
+| **Lite Editor** | `0.1.0` (MVP) | **9.55 MB** | **9.6 MB** (single portable `.exe`) | **1.0×** |
+| Sublime Text 4 | Build `4215` | 7.61 MB | 70.1 MB | 7.3× |
+| Zed | `1.33.0` (`stable.403`) | 272.45 MB | 282.5 MB | 29.6× |
+| VS Code | `1.108.1` | 193.10 MB | 472.3 MB | 49.5× |
+
+### Runtime Memory & Cold-Start Ready Time (`scripts/compare_editors.ps1`)
+
+*`TaskMgr Memory` = `Win32_PerfFormattedData_PerfProc_Process.WorkingSetPrivate` (exact Windows Task Manager **Memory** column).*
+
+| Scenario | Editor | TaskMgr Memory (MB) | Working Set (MB) | Private Commit (MB) | Procs | Ready (ms) | vs Lite (CPU) Memory |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Empty window** | **Lite Editor (CPU)** | **7.7** | **23.7** | **9.4** | **1** | **314** | **1.0×** |
+| Empty window | Sublime Text 4 | 46.1 | 99.0 | 51.9 | 3 | 1,033 | 6.0× |
+| Empty window | Zed 1.33 | 85.7 | 247.0 | 217.0 | 2 | 964 | 11.1× |
+| Empty window | Lite Editor (GPU) | 138.0 | 218.1 | 252.0 | 1 | 143 | 17.9× |
+| Empty window | VS Code 1.108 (`--disable-extensions`) | 535.5 | 1,091.0 | 868.0 | 8 | 1,365 | 69.5× |
+| **Folder + Rust source** (`session.rs`) | **Lite Editor (CPU)** | **9.7** | **27.6** | **11.5** | **1** | **423** | **1.0×** |
+| Folder + Rust source (`session.rs`) | Sublime Text 4 | 60.5 | 114.9 | 67.9 | 3 | 787 | 6.2× |
+| Folder + Rust source (`session.rs`) | Zed 1.33 | 97.9 | 273.7 | 229.5 | 2 | 939 | 10.1× |
+| Folder + Rust source (`session.rs`) | Lite Editor (GPU) | 140.3 | 222.4 | 252.7 | 1 | 1,429 | 14.5× |
+| Folder + Rust source (`session.rs`) | VS Code 1.108 (`--disable-extensions`) | 598.8 | 1,140.2 | 981.8 | 7 | 3,603 | 61.7× |
+| **10 MB Rust file** (`10mb.rs`, 115k lines) | **Lite Editor (CPU)** | **49.5** | **67.2** | **55.1** | **1** | **449** | **1.0×** |
+| 10 MB Rust file (`10mb.rs`, 115k lines) | Sublime Text 4 | 105.4 | 159.2 | 113.5 | 3 | 822 | 2.1× |
+| 10 MB Rust file (`10mb.rs`, 115k lines) | Lite Editor (GPU) | 179.2 | 261.1 | 295.6 | 1 | 1,508 | 3.6× |
+| 10 MB Rust file (`10mb.rs`, 115k lines) | Zed 1.33 | 634.8 | 809.7 | 766.5 | 2 | 912 | 12.8× |
+| 10 MB Rust file (`10mb.rs`, 115k lines) | VS Code 1.108 (`--disable-extensions`) | 687.8 | 1,229.6 | 1,067.7 | 7 | 2,784 | 13.9× |
+| **27.7 MB log** (`librechatlog.txt`, 366k lines) | Sublime Text 4 | **85.6** | **139.4** | **92.0** | 3 | 849 | 0.66× |
+| 27.7 MB log (`librechatlog.txt`, 366k lines) | **Lite Editor (CPU)** | **130.4** | **146.5** | **170.3** | **1** | **440** | **1.0×** |
+| 27.7 MB log (`librechatlog.txt`, 366k lines) | Zed 1.33 | 188.3 | 361.7 | 320.5 | 2 | 937 | 1.4× |
+| 27.7 MB log (`librechatlog.txt`, 366k lines) | Lite Editor (GPU) | 259.7 | 340.0 | 411.6 | 1 | 1,495 | 2.0× |
+| 27.7 MB log (`librechatlog.txt`, 366k lines) | VS Code 1.108 (`--disable-extensions`) | 830.5 | 1,366.1 | 1,178.7 | 7 | 3,651 | 6.4× |
+
+*(Windows Notepad 11 empty window baseline on this machine: `43.8 MB` Task Manager Private WS.)*
 
 For technical breakdown of the `vendor/iced_graphics` and `vendor/cosmic-text` patches and headless
 scrolling measurements, see [memory-metrics.md](memory-metrics.md).

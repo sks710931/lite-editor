@@ -1,27 +1,35 @@
-//! Lazy Tree-sitter grammar and highlight-query loader (`F5.3`, `F5.5`, `R1.2.4`).
+//! Lazy external Tree-sitter `grammar.dll` and `highlights.scm` loader (`F5.3`, `F8.2`, `R1.2.4`).
 //!
-//! Zero grammars or queries are compiled at startup. Each built-in grammar and its
-//! declarative `languages/<id>/highlights.scm` query is compiled strictly on first open
-//! of a matching file and cached for subsequent tabs of that language.
+//! Zero grammars are compiled into `lite-editor.exe` and zero DLLs or `.scm` files are
+//! loaded at startup. Each language pack's `grammar.dll` and `highlights.scm` are loaded
+//! strictly on first open of a matching file, with `FreeLibrary` called automatically
+//! when a [`CompiledSyntax`] is unloaded and dropped.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tree_sitter::{Language, Query};
 
 use super::theme::SyntaxToken;
+use crate::platform::dynlib::{GrammarLibrary, load_tree_sitter_grammar};
+use crate::plugins::LanguagePack;
 
-const RUST_HIGHLIGHTS: &str = include_str!("../../languages/rust/highlights.scm");
-const JSON_HIGHLIGHTS: &str = include_str!("../../languages/json/highlights.scm");
-const TOML_HIGHLIGHTS: &str = include_str!("../../languages/toml/highlights.scm");
+/// Hard size cap (256 KB) on any `.scm` query file to bound heap allocations (`R1.2.8`).
+pub const MAX_QUERY_BYTES: u64 = 256 * 1024;
 
-/// Compiled Tree-sitter language grammar, highlight query, and O(1) capture-index lookup table.
+/// Compiled Tree-sitter grammar, highlight query, O(1) capture table, and RAII DLL guard.
+///
+/// Field declaration order is load-bearing for memory safety: Rust drops struct fields
+/// top-to-bottom, so `query` and `language` are always destroyed **before** `_library`
+/// unmaps `grammar.dll` via `FreeLibrary`.
 pub struct CompiledSyntax {
     pub id: String,
-    pub language: Language,
     pub query: Query,
+    pub language: Language,
     pub capture_tokens: Vec<Option<SyntaxToken>>,
+    _library: Option<Arc<GrammarLibrary>>,
 }
 
 impl fmt::Debug for CompiledSyntax {
@@ -34,8 +42,13 @@ impl fmt::Debug for CompiledSyntax {
 }
 
 impl CompiledSyntax {
-    /// Compile a [`Language`] and `.scm` highlight query into a reusable [`CompiledSyntax`].
-    pub fn compile(id: &str, language: Language, highlights_scm: &str) -> Result<Self, String> {
+    /// Compile a [`Language`] and `.scm` highlight query with an optional owning [`GrammarLibrary`].
+    pub fn compile(
+        id: &str,
+        language: Language,
+        highlights_scm: &str,
+        library: Option<Arc<GrammarLibrary>>,
+    ) -> Result<Self, String> {
         let query = Query::new(&language, highlights_scm)
             .map_err(|e| format!("invalid highlights.scm for '{id}': {e}"))?;
         let capture_tokens = query
@@ -45,62 +58,112 @@ impl CompiledSyntax {
             .collect();
         Ok(Self {
             id: id.to_owned(),
-            language,
             query,
+            language,
             capture_tokens,
+            _library: library,
         })
     }
 }
 
-/// Bounded lazy cache of compiled Tree-sitter grammars (starts empty at `0` loaded grammars).
+/// Load and compile `grammar.dll` + `highlights.scm` from an on-disk [`LanguagePack`].
+pub fn load_pack_syntax(pack: &LanguagePack) -> Result<CompiledSyntax, String> {
+    let syntax = pack
+        .manifest
+        .syntax
+        .as_ref()
+        .ok_or_else(|| format!("pack '{}' declares no syntax block", pack.manifest.id))?;
+    let dll_path = pack
+        .resolve_asset_path(&syntax.grammar.library)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("pack '{}' has no on-disk directory", pack.manifest.id))?;
+    let scm_path = pack
+        .resolve_asset_path(&syntax.highlights)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("pack '{}' has no on-disk directory", pack.manifest.id))?;
+
+    let scm_meta = std::fs::metadata(&scm_path)
+        .map_err(|e| format!("failed to stat '{}': {e}", scm_path.display()))?;
+    if scm_meta.len() > MAX_QUERY_BYTES {
+        return Err(format!(
+            "query '{}' ({} B) exceeds {} B limit",
+            scm_path.display(),
+            scm_meta.len(),
+            MAX_QUERY_BYTES
+        ));
+    }
+    let scm_source = std::fs::read_to_string(&scm_path)
+        .map_err(|e| format!("failed to read '{}': {e}", scm_path.display()))?;
+    let loaded = load_tree_sitter_grammar(&dll_path, &syntax.grammar.symbol)?;
+    CompiledSyntax::compile(
+        &pack.manifest.id,
+        loaded.language,
+        &scm_source,
+        Some(loaded.library),
+    )
+}
+
+/// Bounded lazy cache of dynamically loaded Tree-sitter language packs (starts empty at `0`).
 ///
-/// Bounded by the finite set of registered language IDs (`R1.2.8`, `F5.5` ≤ 3 MB/grammar).
+/// Bounded by the finite set of registered language pack IDs (`R1.2.8`, `F5.5` ≤ 3 MB/grammar).
 #[derive(Debug, Default)]
 pub struct SyntaxRegistry {
-    loaded: HashMap<String, Arc<CompiledSyntax>>,
+    loaded: HashMap<String, (PathBuf, Arc<CompiledSyntax>)>,
+    unavailable: HashSet<(String, PathBuf)>,
 }
 
 impl SyntaxRegistry {
-    /// Create an empty registry with zero grammars loaded (`R1.2.4`).
+    /// Create an empty registry with zero `grammar.dll` libraries loaded (`R1.2.4`).
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Number of grammars currently compiled in memory.
+    /// Number of grammar DLLs currently loaded and compiled in memory.
     pub fn loaded_count(&self) -> usize {
         self.loaded.len()
     }
 
-    /// Whether `id` has already been compiled and cached.
+    /// Whether `id` is currently loaded in memory.
     pub fn is_loaded(&self, id: &str) -> bool {
         self.loaded.contains_key(id)
     }
 
-    /// Whether a built-in grammar ID is compiled into this binary.
-    pub fn has_builtin(id: &str) -> bool {
-        builtin_spec(id).is_some()
+    /// Unload a cached grammar by `id` (calling `FreeLibrary` once any active `Tree` drops).
+    pub fn unload(&mut self, id: &str) -> bool {
+        self.loaded.remove(id).is_some()
     }
 
-    /// Return the compiled grammar for `builtin_id`, compiling it lazily on first use.
+    /// Load `pack`'s `grammar.dll` and `highlights.scm` lazily on first use, or return cached.
     ///
-    /// Returns `None` if `builtin_id` is not bundled in this build (e.g. deferred to `#26`).
-    pub fn get_or_load_builtin(&mut self, builtin_id: &str) -> Option<Arc<CompiledSyntax>> {
-        if let Some(existing) = self.loaded.get(builtin_id) {
-            return Some(Arc::clone(existing));
-        }
-        let (language, scm) = builtin_spec(builtin_id)?;
-        let compiled = Arc::new(CompiledSyntax::compile(builtin_id, language, scm).ok()?);
-        self.loaded
-            .insert(builtin_id.to_owned(), Arc::clone(&compiled));
-        Some(compiled)
-    }
-}
+    /// Returns `None` without repeated disk I/O if `pack` has no `syntax` config, no on-disk
+    /// directory, or its `grammar.dll` is not installed yet.
+    pub fn get_or_load(&mut self, pack: &LanguagePack) -> Option<Arc<CompiledSyntax>> {
+        let _syntax = pack.manifest.syntax.as_ref()?;
+        let pack_dir = pack.pack_dir.as_ref()?;
+        let id = &pack.manifest.id;
 
-fn builtin_spec(id: &str) -> Option<(Language, &'static str)> {
-    match id {
-        "rust" => Some((tree_sitter_rust::LANGUAGE.into(), RUST_HIGHLIGHTS)),
-        "json" => Some((tree_sitter_json::LANGUAGE.into(), JSON_HIGHLIGHTS)),
-        "toml" => Some((tree_sitter_toml_ng::LANGUAGE.into(), TOML_HIGHLIGHTS)),
-        _ => None,
+        if let Some((cached_dir, compiled)) = self.loaded.get(id)
+            && cached_dir == pack_dir
+        {
+            return Some(Arc::clone(compiled));
+        }
+
+        let miss_key = (id.clone(), pack_dir.clone());
+        if self.unavailable.contains(&miss_key) {
+            return None;
+        }
+
+        match load_pack_syntax(pack) {
+            Ok(compiled) => {
+                let arc = Arc::new(compiled);
+                self.loaded
+                    .insert(id.clone(), (pack_dir.clone(), Arc::clone(&arc)));
+                Some(arc)
+            }
+            Err(_) => {
+                self.unavailable.insert(miss_key);
+                None
+            }
+        }
     }
 }

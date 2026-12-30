@@ -27,7 +27,7 @@
     "initialization_options": null
   },
   "syntax": {
-    "grammar": { "builtin": "rust" },
+    "grammar": { "library": "grammar.dll", "symbol": "tree_sitter_rust" },
     "highlights": "highlights.scm",
     "injections": "injections.scm",
     "locals": null

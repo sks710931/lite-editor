@@ -100,7 +100,10 @@ fn language_detection_covers_extensions_filenames_and_tsx_split() {
     );
     assert_eq!(
         tsx.manifest.syntax.as_ref().unwrap().grammar,
-        GrammarSource::Builtin("tsx".into())
+        GrammarSource {
+            library: "grammar.dll".into(),
+            symbol: "tree_sitter_tsx".into(),
+        }
     );
 }
 
@@ -142,7 +145,7 @@ fn external_library_manifest_round_trips_and_supports_lsp_init_options() {
     );
     assert_eq!(
         parsed.syntax.as_ref().unwrap().grammar,
-        GrammarSource::Library {
+        GrammarSource {
             library: "bin/wgsl.dll".into(),
             symbol: "tree_sitter_wgsl".into(),
         }
@@ -172,11 +175,11 @@ fn validator_rejects_unknown_fields_bad_versions_and_unsafe_paths() {
         Err(ManifestError::Json(_))
     ));
 
-    // Unknown nested grammar field & ambiguous grammar combinations.
+    // Unknown nested grammar field (including removed `builtin`), empty object, or missing `symbol`.
     for bad_grammar in [
-        r#"{"builtin": "rust", "extra": 1}"#,
+        r#"{"builtin": "rust"}"#,
         r#"{}"#,
-        r#"{"builtin": "rust", "library": "a.dll"}"#,
+        r#"{"library": "a.dll", "symbol": "tree_sitter_x", "extra": 1}"#,
         r#"{"library": "a.dll"}"#,
     ] {
         let raw = format!(
@@ -243,7 +246,7 @@ fn validator_rejects_unknown_fields_bad_versions_and_unsafe_paths() {
     ] {
         let escaped = unsafe_path.replace('\\', "\\\\");
         let raw = format!(
-            r#"{{"schema_version":1,"id":"x","name":"X","syntax":{{"grammar":{{"builtin":"x"}},"highlights":"{escaped}"}}}}"#
+            r#"{{"schema_version":1,"id":"x","name":"X","syntax":{{"grammar":{{"library":"g.dll","symbol":"tree_sitter_x"}},"highlights":"{escaped}"}}}}"#
         );
         assert!(
             matches!(

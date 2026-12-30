@@ -187,7 +187,7 @@ impl Editor {
 
         let mut editor = Self {
             settings,
-            languages: LanguageRegistry::builtins(),
+            languages: LanguageRegistry::discover(),
             syntax: SyntaxSession::new(),
             active_renderer,
             hwnd: None,

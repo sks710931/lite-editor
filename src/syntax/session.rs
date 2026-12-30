@@ -16,6 +16,7 @@ use super::highlight::highlight_window;
 use super::line_index::{EditDelta, LineIndex, estimate_bytes, parse_lines};
 use super::registry::{CompiledSyntax, SyntaxRegistry};
 use super::theme::SyntaxToken;
+use crate::plugins::LanguagePack;
 
 /// Files up to 256 KB (~7,500 lines) keep an incremental full-document [`Tree`]; larger
 /// files use viewport-windowed parsing so AST memory never scales to tens of MB (`F5.5`).
@@ -30,13 +31,15 @@ pub struct SyntaxSnapshot {
     mode: SnapshotMode,
 }
 
+/// Drop order note: `tree` is declared before `compiled` so any `TSTree` referencing the
+/// grammar drops before `CompiledSyntax` unloads `grammar.dll` via `FreeLibrary`.
 #[derive(Debug, Clone, Default)]
 enum SnapshotMode {
     #[default]
     Disabled,
     Full {
-        compiled: Arc<CompiledSyntax>,
         tree: Tree,
+        compiled: Arc<CompiledSyntax>,
     },
     Windowed {
         compiled: Arc<CompiledSyntax>,
@@ -85,7 +88,7 @@ impl SyntaxSnapshot {
         }
         match &self.mode {
             SnapshotMode::Disabled => vec![Vec::new(); lines.len()],
-            SnapshotMode::Full { compiled, tree } => {
+            SnapshotMode::Full { tree, compiled } => {
                 highlight_window(compiled, tree, start_line, lines)
             }
             SnapshotMode::Windowed { compiled } => {
@@ -101,8 +104,8 @@ impl SyntaxSnapshot {
 enum ActiveState {
     Disabled,
     Full {
-        compiled: Arc<CompiledSyntax>,
         tree: Tree,
+        compiled: Arc<CompiledSyntax>,
         index: LineIndex,
     },
     Windowed {
@@ -147,9 +150,9 @@ impl SyntaxSession {
     pub fn snapshot(&self) -> SyntaxSnapshot {
         let mode = match &self.state {
             ActiveState::Disabled => SnapshotMode::Disabled,
-            ActiveState::Full { compiled, tree, .. } => SnapshotMode::Full {
-                compiled: Arc::clone(compiled),
+            ActiveState::Full { tree, compiled, .. } => SnapshotMode::Full {
                 tree: tree.clone(),
+                compiled: Arc::clone(compiled),
             },
             ActiveState::Windowed { compiled } => SnapshotMode::Windowed {
                 compiled: Arc::clone(compiled),
@@ -161,11 +164,11 @@ impl SyntaxSession {
         }
     }
 
-    /// Parse (or switch to windowed mode for `> 2 MB`) the active buffer from line accessors
-    /// without allocating a full-document `String`.
+    /// Parse (or switch to windowed mode for `> 256 KB`) the active buffer using `pack`'s
+    /// external `grammar.dll` and `highlights.scm` without allocating a full-document `String`.
     pub fn sync_document<'a>(
         &mut self,
-        builtin_grammar: Option<&str>,
+        pack: Option<&LanguagePack>,
         enabled: bool,
         line_count: usize,
         line_at: impl Fn(usize) -> Option<Cow<'a, str>>,
@@ -174,11 +177,11 @@ impl SyntaxSession {
             self.clear();
             return;
         }
-        let Some(id) = builtin_grammar else {
+        let Some(pack) = pack else {
             self.clear();
             return;
         };
-        let Some(compiled) = self.registry.get_or_load_builtin(id) else {
+        let Some(compiled) = self.registry.get_or_load(pack) else {
             self.clear();
             return;
         };
@@ -197,8 +200,8 @@ impl SyntaxSession {
             return;
         };
         self.state = ActiveState::Full {
-            compiled,
             tree,
+            compiled,
             index,
         };
         self.bump_revision();
@@ -212,8 +215,8 @@ impl SyntaxSession {
         line_at: impl Fn(usize) -> Option<Cow<'a, str>>,
     ) {
         let ActiveState::Full {
-            compiled,
             tree,
+            compiled,
             index,
         } = &mut self.state
         else {
@@ -257,8 +260,8 @@ impl SyntaxSession {
             Some(&old_tree),
         ) {
             self.state = ActiveState::Full {
-                compiled: compiled_clone,
                 tree: reparsed,
+                compiled: compiled_clone,
                 index: new_index,
             };
         }

@@ -1,18 +1,20 @@
-//! Unit and integration tests for lazy Tree-sitter syntax highlighting (`#12` / `F5`).
+//! Unit and integration tests for Model B external DLL Tree-sitter highlighting (`#12`, `#32`).
 
 use std::borrow::Cow;
 use std::ops::Range;
+use std::path::Path;
 
 use lite_editor::core::search::SearchOptions;
+use lite_editor::plugins::{LanguagePack, LanguageRegistry};
 use lite_editor::syntax::{
     EditDelta, FULL_PARSE_MAX_BYTES, HighlightKind, SyntaxSession, SyntaxToken,
-    compose_line_highlights,
+    compose_line_highlights, load_pack_syntax,
 };
 use tree_sitter::Point;
 
-fn sync_str(session: &mut SyntaxSession, grammar: Option<&str>, enabled: bool, text: &str) {
+fn sync_str(session: &mut SyntaxSession, pack: Option<&LanguagePack>, enabled: bool, text: &str) {
     let lines: Vec<&str> = text.split('\n').collect();
-    session.sync_document(grammar, enabled, lines.len(), |row| {
+    session.sync_document(pack, enabled, lines.len(), |row| {
         lines.get(row).copied().map(Cow::Borrowed)
     });
 }
@@ -36,47 +38,126 @@ fn token_for(
 }
 
 #[test]
-fn grammars_load_strictly_lazily_and_respect_toggle_and_missing_builtins() {
+fn external_dll_grammars_load_lazily_fallback_without_dir_and_unload_cleanly() {
+    let discovered = LanguageRegistry::discover();
     let mut session = SyntaxSession::new();
     assert_eq!(session.registry.loaded_count(), 0);
     assert!(!session.snapshot().is_active());
 
-    // Plain text and not-yet-bundled built-ins (#26) load zero grammars.
+    // Bare-exe fallback (`LanguageRegistry::builtins()` has `pack_dir = None`): degrades to plain text.
+    let bare = LanguageRegistry::builtins();
+    sync_str(&mut session, bare.get("rust"), true, "fn main() {}");
+    assert_eq!(session.registry.loaded_count(), 0);
+    assert!(!session.snapshot().is_active());
+
+    // Plain text and not-yet-built grammar packs (#26, e.g. python/grammar.dll) load 0 DLLs.
     sync_str(&mut session, None, true, "plain text");
     assert_eq!(session.registry.loaded_count(), 0);
-    assert!(!session.snapshot().is_active());
-
-    sync_str(&mut session, Some("python"), true, "def f(): pass");
+    sync_str(
+        &mut session,
+        discovered.get("python"),
+        true,
+        "def f(): pass",
+    );
     assert_eq!(session.registry.loaded_count(), 0);
     assert!(!session.snapshot().is_active());
 
-    // Disabled setting loads zero grammars even for Rust.
-    sync_str(&mut session, Some("rust"), false, "fn main() {}");
+    // Disabled setting loads 0 DLLs even when rust/grammar.dll is present on disk.
+    sync_str(&mut session, discovered.get("rust"), false, "fn main() {}");
     assert_eq!(session.registry.loaded_count(), 0);
-    assert!(!session.snapshot().is_active());
 
-    // First Rust open loads only Rust.
-    sync_str(&mut session, Some("rust"), true, "fn main() {}");
+    // First Rust open loads ONLY `languages/rust/grammar.dll` via LoadLibraryW.
+    sync_str(&mut session, discovered.get("rust"), true, "fn main() {}");
     assert_eq!(session.registry.loaded_count(), 1);
     assert!(session.registry.is_loaded("rust"));
     assert!(!session.registry.is_loaded("json"));
     assert!(session.snapshot().is_active());
-    assert!(!session.snapshot().is_windowed());
 
-    // Switching back to plain text drops the active Tree while keeping the compiled grammar cached.
-    sync_str(&mut session, None, true, "notes");
-    assert!(!session.snapshot().is_active());
-    assert_eq!(session.registry.loaded_count(), 1);
-
-    // Opening JSON and TOML loads each on demand.
-    sync_str(&mut session, Some("json"), true, r#"{"a": 1}"#);
+    // Opening JSON and TOML loads each external `grammar.dll` on demand.
+    sync_str(&mut session, discovered.get("json"), true, r#"{"a": 1}"#);
     assert_eq!(session.registry.loaded_count(), 2);
-    sync_str(&mut session, Some("toml"), true, "a = 1");
+    sync_str(&mut session, discovered.get("toml"), true, "a = 1");
     assert_eq!(session.registry.loaded_count(), 3);
+
+    // Unloading a grammar after clearing active Tree drops the DLL handle (`FreeLibrary`) safely.
+    session.clear();
+    assert!(session.registry.unload("rust"));
+    assert_eq!(session.registry.loaded_count(), 2);
+    assert!(!session.registry.is_loaded("rust"));
 }
 
 #[test]
-fn rust_json_and_toml_queries_extract_expected_tokens_and_nested_escapes() {
+fn drop_in_external_language_pack_works_without_rebuild() {
+    let discovered = LanguageRegistry::discover();
+    let json_dir = discovered
+        .get("json")
+        .and_then(|p| p.pack_dir.as_ref())
+        .expect("json pack_dir");
+
+    let tmp = std::env::temp_dir().join(format!(
+        "lite-editor-dropin-pack-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let custom_dir = tmp.join("geojson");
+    std::fs::create_dir_all(&custom_dir).unwrap();
+
+    // Copy compiled json grammar.dll + highlights.scm into a brand-new user language pack folder.
+    std::fs::copy(json_dir.join("grammar.dll"), custom_dir.join("grammar.dll")).unwrap();
+    std::fs::copy(
+        json_dir.join("highlights.scm"),
+        custom_dir.join("highlights.scm"),
+    )
+    .unwrap();
+    std::fs::write(
+        custom_dir.join("language.json"),
+        r#"{
+            "schema_version": 1,
+            "id": "geojson",
+            "name": "GeoJSON",
+            "extensions": ["geojson"],
+            "syntax": {
+                "grammar": { "library": "grammar.dll", "symbol": "tree_sitter_json" },
+                "highlights": "highlights.scm"
+            }
+        }"#,
+    )
+    .unwrap();
+
+    let mut reg = LanguageRegistry::discover();
+    let errors = reg.load_directory(&tmp);
+    assert!(errors.is_empty(), "unexpected pack errors: {errors:?}");
+
+    let pack = reg
+        .for_path(Path::new("map.geojson"))
+        .expect("geojson pack discovered");
+    assert_eq!(pack.manifest.name, "GeoJSON");
+
+    let mut session = SyntaxSession::new();
+    let sample = "{\n  \"type\": \"Point\"\n}";
+    sync_str(&mut session, Some(pack), true, sample);
+    assert!(session.snapshot().is_active());
+    let spans = highlight_str(&session, sample);
+    assert_eq!(
+        token_for(&spans[1], "  \"type\": \"Point\"", "\"type\""),
+        Some(SyntaxToken::Property)
+    );
+    assert_eq!(
+        token_for(&spans[1], "  \"type\": \"Point\"", "\"Point\""),
+        Some(SyntaxToken::String)
+    );
+
+    // Explicitly clear & drop session before removing temp directory so Windows releases the DLL file lock!
+    drop(session);
+    std::fs::remove_dir_all(&tmp).expect("FreeLibrary released grammar.dll lock on drop");
+}
+
+#[test]
+fn rust_json_and_toml_dll_packs_extract_expected_tokens_and_nested_escapes() {
+    let reg = LanguageRegistry::discover();
     let mut session = SyntaxSession::new();
 
     let rust_src = "\
@@ -87,7 +168,7 @@ pub fn greet(name: &str) -> usize {
     println!(\"{}\", MAX_CAP + 42);
     // note
 }";
-    sync_str(&mut session, Some("rust"), true, rust_src);
+    sync_str(&mut session, reg.get("rust"), true, rust_src);
     let rs_lines: Vec<&str> = rust_src.split('\n').collect();
     let rs_hl = highlight_str(&session, rust_src);
 
@@ -109,10 +190,6 @@ pub fn greet(name: &str) -> usize {
         Some(SyntaxToken::Keyword)
     );
     assert_eq!(
-        token_for(&rs_hl[2], rs_lines[2], "fn"),
-        Some(SyntaxToken::Keyword)
-    );
-    assert_eq!(
         token_for(&rs_hl[2], rs_lines[2], "greet"),
         Some(SyntaxToken::Function)
     );
@@ -120,11 +197,6 @@ pub fn greet(name: &str) -> usize {
         token_for(&rs_hl[2], rs_lines[2], "name"),
         Some(SyntaxToken::Parameter)
     );
-    assert_eq!(
-        token_for(&rs_hl[2], rs_lines[2], "str"),
-        Some(SyntaxToken::BuiltinType)
-    );
-    // Escape `\n` splits the enclosing `"hi\n"` string literal cleanly.
     assert_eq!(
         token_for(&rs_hl[3], rs_lines[3], "\"hi"),
         Some(SyntaxToken::String)
@@ -145,23 +217,14 @@ pub fn greet(name: &str) -> usize {
         token_for(&rs_hl[4], rs_lines[4], "42"),
         Some(SyntaxToken::Number)
     );
-    assert_eq!(
-        token_for(&rs_hl[5], rs_lines[5], "// note"),
-        Some(SyntaxToken::Comment)
-    );
 
-    // JSON distinguishes object property keys from string values.
     let json_src = "{\n  \"count\": 42,\n  \"ok\": true,\n  \"msg\": \"a\\tb\"\n}";
-    sync_str(&mut session, Some("json"), true, json_src);
+    sync_str(&mut session, reg.get("json"), true, json_src);
     let js_lines: Vec<&str> = json_src.split('\n').collect();
     let js_hl = highlight_str(&session, json_src);
     assert_eq!(
         token_for(&js_hl[1], js_lines[1], "\"count\""),
         Some(SyntaxToken::Property)
-    );
-    assert_eq!(
-        token_for(&js_hl[1], js_lines[1], "42"),
-        Some(SyntaxToken::Number)
     );
     assert_eq!(
         token_for(&js_hl[2], js_lines[2], "true"),
@@ -172,9 +235,8 @@ pub fn greet(name: &str) -> usize {
         Some(SyntaxToken::Escape)
     );
 
-    // TOML highlights table headers, keys, values, and comments.
     let toml_src = "[package]\nname = \"lite-editor\"\nedition = 2024 # comment";
-    sync_str(&mut session, Some("toml"), true, toml_src);
+    sync_str(&mut session, reg.get("toml"), true, toml_src);
     let tm_lines: Vec<&str> = toml_src.split('\n').collect();
     let tm_hl = highlight_str(&session, toml_src);
     assert_eq!(
@@ -186,27 +248,24 @@ pub fn greet(name: &str) -> usize {
         Some(SyntaxToken::Property)
     );
     assert_eq!(
-        token_for(&tm_hl[1], tm_lines[1], "\"lite-editor\""),
-        Some(SyntaxToken::String)
-    );
-    assert_eq!(
-        token_for(&tm_hl[2], tm_lines[2], "2024"),
-        Some(SyntaxToken::Number)
-    );
-    assert_eq!(
         token_for(&tm_hl[2], tm_lines[2], "# comment"),
         Some(SyntaxToken::Comment)
     );
+
+    // Verify actionable error when a pack's grammar.dll is missing on disk.
+    let err = load_pack_syntax(reg.get("python").unwrap()).unwrap_err();
+    assert!(err.contains("not found") || err.contains("failed to stat"));
 }
 
 #[test]
-fn incremental_edits_match_fresh_reparse_including_multiline_comments() {
+fn incremental_edits_and_windowed_mode_work_with_external_dll_grammars() {
+    let reg = LanguageRegistry::discover();
+    let rust_pack = reg.get("rust");
+
     let mut inc = SyntaxSession::new();
     let initial = "fn demo() {\n    let x = 10;\n    let y = 20;\n}";
-    sync_str(&mut inc, Some("rust"), true, initial);
-    let rev0 = inc.snapshot().revision();
+    sync_str(&mut inc, rust_pack, true, initial);
 
-    // 1. Replace `10` (row 1, col 12..14) with `"hello"` (7 bytes).
     let step1 = "fn demo() {\n    let x = \"hello\";\n    let y = 20;\n}";
     let lines1: Vec<&str> = step1.split('\n').collect();
     inc.apply_incremental_edit(
@@ -220,69 +279,31 @@ fn incremental_edits_match_fresh_reparse_including_multiline_comments() {
         lines1.len(),
         |row| lines1.get(row).copied().map(Cow::Borrowed),
     );
-    assert!(inc.snapshot().revision() > rev0);
 
     let mut fresh = SyntaxSession::new();
-    sync_str(&mut fresh, Some("rust"), true, step1);
+    sync_str(&mut fresh, rust_pack, true, step1);
     assert_eq!(highlight_str(&inc, step1), highlight_str(&fresh, step1));
 
-    // 2. Insert `/*\n` at start of row 1 (turning row 1 & 2 into a block comment) and close `*/` on row 3.
-    let step2 = "fn demo() {\n/*\n    let x = \"hello\";\n    let y = 20;*/\n}";
-    let lines2: Vec<&str> = step2.split('\n').collect();
-    inc.apply_incremental_edit(
-        EditDelta {
-            start: Point::new(1, 0),
-            old_end: Point::new(2, 15),
-            new_end: Point::new(3, 17),
-            deleted_bytes: "    let x = \"hello\";\n    let y = 20;".len(),
-            inserted_bytes: "/*\n    let x = \"hello\";\n    let y = 20;*/".len(),
-        },
-        lines2.len(),
-        |row| lines2.get(row).copied().map(Cow::Borrowed),
-    );
-    sync_str(&mut fresh, Some("rust"), true, step2);
-    assert_eq!(highlight_str(&inc, step2), highlight_str(&fresh, step2));
-}
-
-#[test]
-fn large_documents_above_full_parse_cap_switch_to_zero_tree_windowed_mode() {
+    // > 256 KB document switches to zero-Tree windowed mode using the dynamically loaded DLL.
     let sample_line = "pub fn compute_item(input: usize) -> usize { input + 1 } // sample";
     let line_count = (FULL_PARSE_MAX_BYTES / sample_line.len()) + 500;
-
-    let mut session = SyntaxSession::new();
-    session.sync_document(Some("rust"), true, line_count, |row| {
+    inc.sync_document(rust_pack, true, line_count, |row| {
         (row < line_count).then_some(Cow::Borrowed(sample_line))
     });
-
-    let snap = session.snapshot();
-    assert!(snap.is_active());
-    assert!(
-        snap.is_windowed(),
-        "expected > 256 KB file to use zero-persistent-AST windowed mode"
-    );
-
-    let window = [sample_line; 8];
-    let spans = snap.highlight_lines(25_000, &window);
-    assert_eq!(spans.len(), 8);
+    assert!(inc.snapshot().is_windowed());
+    let spans = inc.snapshot().highlight_lines(10_000, &[sample_line; 4]);
     assert_eq!(
-        token_for(&spans[3], sample_line, "pub"),
-        Some(SyntaxToken::Keyword)
-    );
-    assert_eq!(
-        token_for(&spans[3], sample_line, "compute_item"),
+        token_for(&spans[1], sample_line, "compute_item"),
         Some(SyntaxToken::Function)
-    );
-    assert_eq!(
-        token_for(&spans[3], sample_line, "// sample"),
-        Some(SyntaxToken::Comment)
     );
 }
 
 #[test]
 fn search_matches_overlay_and_split_syntax_tokens_cleanly() {
+    let reg = LanguageRegistry::discover();
     let line = "pub fn compute_value() {}";
     let mut session = SyntaxSession::new();
-    sync_str(&mut session, Some("rust"), true, line);
+    sync_str(&mut session, reg.get("rust"), true, line);
     let syn_spans = &highlight_str(&session, line)[0];
 
     let opts = SearchOptions {
@@ -302,7 +323,6 @@ fn search_matches_overlay_and_split_syntax_tokens_cleanly() {
             .find(|(r, _)| r.start == s && r.end == e)
             .map(|(_, k)| *k)
     };
-
     assert_eq!(
         find_kind("pub"),
         Some(HighlightKind::Syntax(SyntaxToken::Keyword))

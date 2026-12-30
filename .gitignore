@@ -11,3 +11,9 @@
 
 # Local large test fixtures (e.g. librechatlog.txt)
 /testdata/
+
+# Compiled external language pack shared libraries (built via scripts/build_grammars.ps1)
+/languages/*/*.dll
+/languages/*/*.lib
+/languages/*/*.exp
+/languages/*/*.pdb

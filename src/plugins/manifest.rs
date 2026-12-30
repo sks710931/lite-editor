@@ -106,11 +106,11 @@ impl LspConfig {
     }
 }
 
-/// Declarative Tree-sitter grammar and query paths (`F5`, `R1.2.4`).
+/// Declarative Tree-sitter grammar and query paths (`F5.3`, `F8.2`, `R1.2.4`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SyntaxConfig {
-    /// Grammar origin (compiled-in built-in ID or pack-relative dynamic library).
+    /// External shared library (`grammar.dll`) and exported C symbol inside the pack folder.
     pub grammar: GrammarSource,
     /// Pack-relative path to the highlight query file (e.g. `"highlights.scm"`).
     pub highlights: String,
@@ -122,61 +122,12 @@ pub struct SyntaxConfig {
     pub locals: Option<String>,
 }
 
-/// Reference to a Tree-sitter grammar without loading it into memory (`R1.2.4`).
+/// Reference to an external Tree-sitter grammar shared library inside a pack folder (`R1.2.4`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "RawGrammarSource", into = "RawGrammarSource")]
-pub enum GrammarSource {
-    /// Built-in grammar compiled into the editor binary (`{ "builtin": "rust" }`).
-    Builtin(String),
-    /// External shared library inside a language pack folder
-    /// (`{ "library": "grammar.dll", "symbol": "tree_sitter_rust" }`).
-    Library { library: String, symbol: String },
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawGrammarSource {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    builtin: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    library: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    symbol: Option<String>,
-}
-
-impl TryFrom<RawGrammarSource> for GrammarSource {
-    type Error = &'static str;
-
-    fn try_from(raw: RawGrammarSource) -> Result<Self, Self::Error> {
-        match (raw.builtin, raw.library, raw.symbol) {
-            (Some(id), None, None) => Ok(GrammarSource::Builtin(id)),
-            (None, Some(library), Some(symbol)) => Ok(GrammarSource::Library { library, symbol }),
-            (Some(_), Some(_), _) | (Some(_), _, Some(_)) => {
-                Err("syntax.grammar cannot combine 'builtin' with 'library' or 'symbol'")
-            }
-            (None, Some(_), None) | (None, None, Some(_)) => {
-                Err("syntax.grammar external library requires both 'library' and 'symbol'")
-            }
-            (None, None, None) => {
-                Err("syntax.grammar must specify either 'builtin' or 'library' + 'symbol'")
-            }
-        }
-    }
-}
-
-impl From<GrammarSource> for RawGrammarSource {
-    fn from(src: GrammarSource) -> Self {
-        match src {
-            GrammarSource::Builtin(id) => Self {
-                builtin: Some(id),
-                library: None,
-                symbol: None,
-            },
-            GrammarSource::Library { library, symbol } => Self {
-                builtin: None,
-                library: Some(library),
-                symbol: Some(symbol),
-            },
-        }
-    }
+pub struct GrammarSource {
+    /// Pack-relative path to the compiled grammar shared library (e.g. `"grammar.dll"`).
+    pub library: String,
+    /// Exported C entrypoint symbol (e.g. `"tree_sitter_rust"`).
+    pub symbol: String,
 }
